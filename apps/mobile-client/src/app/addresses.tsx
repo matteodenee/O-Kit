@@ -19,11 +19,14 @@ import {
   UserAddress,
   UserAddressInput,
 } from '../api/userAddresses';
+import { getCurrentUserProfile } from '../api/userProfile';
 import { useAuth } from '../auth/AuthProvider';
 
 type AddressForm = {
   [Key in keyof UserAddressInput]: string;
 };
+
+type ProfileGuardState = 'checking' | 'ready' | 'missing' | 'error';
 
 const emptyForm: AddressForm = {
   label: '',
@@ -45,6 +48,7 @@ export default function AddressesScreen() {
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [pendingArchiveId, setPendingArchiveId] = useState<string | null>(null);
+  const [profileGuardState, setProfileGuardState] = useState<ProfileGuardState>('checking');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -73,26 +77,48 @@ export default function AddressesScreen() {
     }
 
     let active = true;
-    listUserAddresses(authenticatedFetch)
-      .then((loadedAddresses) => {
-        if (active) {
-          setAddresses(loadedAddresses);
+
+    void (async () => {
+      await Promise.resolve();
+      if (!active) {
+        return;
+      }
+      setProfileGuardState('checking');
+      setLoading(true);
+      setError(null);
+
+      try {
+        const loadedProfile = await getCurrentUserProfile(authenticatedFetch);
+        if (!active) {
+          return;
         }
-      })
-      .catch((loadError: unknown) => {
-        if (active) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : 'Les adresses sont indisponibles.'
-          );
-        }
-      })
-      .finally(() => {
-        if (active) {
+
+        if (!loadedProfile) {
+          setProfileGuardState('missing');
           setLoading(false);
+          return;
         }
-      });
+
+        setProfileGuardState('ready');
+        const loadedAddresses = await listUserAddresses(authenticatedFetch);
+        if (!active) {
+          return;
+        }
+        setAddresses(loadedAddresses);
+        setLoading(false);
+      } catch (loadError: unknown) {
+        if (!active) {
+          return;
+        }
+        setProfileGuardState('error');
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : 'Le profil utilisateur est indisponible.'
+        );
+        setLoading(false);
+      }
+    })();
 
     return () => {
       active = false;
@@ -109,6 +135,37 @@ export default function AddressesScreen() {
 
   if (!accessToken) {
     return <Redirect href="/" />;
+  }
+
+  if (profileGuardState === 'missing') {
+    return <Redirect href="/?profile=1" />;
+  }
+
+  if (profileGuardState === 'checking') {
+    return (
+      <View style={styles.loadingPage}>
+        <ActivityIndicator color="#c95f2b" size="large" />
+        <Text style={styles.muted}>Vérification de ton profil…</Text>
+      </View>
+    );
+  }
+
+  if (profileGuardState === 'error') {
+    return (
+      <ScrollView contentContainerStyle={styles.page}>
+        <View style={styles.container}>
+          <Notice
+            message={error ?? 'Le profil utilisateur est indisponible.'}
+            tone="error"
+          />
+          <Link asChild href="/?profile=1">
+            <Pressable accessibilityRole="button" style={styles.backButton}>
+              <Text style={styles.backButtonText}>Retour au profil</Text>
+            </Pressable>
+          </Link>
+        </View>
+      </ScrollView>
+    );
   }
 
   function startCreate() {

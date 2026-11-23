@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-paiement-config
+  labels:
+    app.kubernetes.io/name: ms-paiement
+    app.kubernetes.io/instance: okit
+    app.kubernetes.io/part-of: okit
+    app.kubernetes.io/component: backend
+data:
+  SERVER_PORT: "8086"
+  # Base logique dédiée sur l'instance PostgreSQL mutualisée (aucun Service DB propre)
+  DB_URL: jdbc:postgresql://postgres-db:5432/okit_paiement
+  DB_USERNAME: okit_paiement
+  DB_POOL_SIZE: "5"
+  OIDC_ISSUER_URI: https://dams5-07.students.polytech.lange.xyz/realms/okit
+  OIDC_JWK_SET_URI: http://keycloak:8080/realms/okit/protocol/openid-connect/certs
+  # PSP Stripe (la clé secrète vient d'un Secret, jamais d'ici)
+  PSP_MODE: stripe
+  STRIPE_PAYMENT_METHOD: pm_card_visa
+  # Messagerie branchée sur le broker partagé
+  PAIEMENT_MESSAGING_ENABLED: "true"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USERNAME: okit
+  COMMANDE_SERVICE_URL: http://ms-commande:8085
+  SWAGGER_ENABLED: "false"

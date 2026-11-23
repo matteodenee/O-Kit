@@ -17,6 +17,16 @@ test('an authenticated buyer is redirected to the catalogue route', async () => 
   assert.match(catalogueRoute, /Réessayer/u);
 });
 
+test('saving the business profile redirects directly to the catalogue', async () => {
+  const homeRoute = await readFile(join(projectDirectory, 'src/app/index.tsx'), 'utf8');
+
+  assert.match(homeRoute, /useRouter\(\)/u);
+  assert.match(
+    homeRoute,
+    /saveCurrentUserProfile\(authenticatedFetch,[\s\S]*?router\.replace\(['"]\/catalogue['"]\)/u
+  );
+});
+
 test('profile and address screens expose explicit catalogue navigation', async () => {
   const profileRoute = await readFile(join(projectDirectory, 'src/app/index.tsx'), 'utf8');
   const addressesRoute = await readFile(join(projectDirectory, 'src/app/addresses.tsx'), 'utf8');

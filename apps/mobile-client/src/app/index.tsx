@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Redirect, useLocalSearchParams } from 'expo-router';
+import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -153,6 +153,7 @@ type AuthenticatedProfileProps = {
 };
 
 function AuthenticatedProfile({ authenticatedFetch, logout, user }: AuthenticatedProfileProps) {
+  const router = useRouter();
   const [form, setForm] = useState<UserProfileInput>({
     ...emptyProfile,
   });
@@ -239,7 +240,7 @@ function AuthenticatedProfile({ authenticatedFetch, logout, user }: Authenticate
         birthDate: savedProfile.birthDate,
       });
       setProfileState('saved');
-      setProfileMessage('Ton profil est bien enregistré dans le service utilisateur.');
+      router.replace('/catalogue');
     } catch (profileError) {
       setProfileState('error');
       setProfileMessage(

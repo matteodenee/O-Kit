@@ -1,0 +1,94 @@
+server:
+  port: ${SERVER_PORT:8086}
+  shutdown: graceful
+
+spring:
+  application:
+    name: ms-paiement
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5436/okit_paiement_db}
+    username: ${DB_USERNAME:okit_paiement}
+    password: ${DB_PASSWORD:?Define DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 5000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # le schéma est piloté uniquement par Flyway
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:okit}
+    password: ${RABBITMQ_PASSWORD:okit_password}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        retry:
+          enabled: true           # retry à la consommation, puis bascule en DLQ
+          initial-interval: 2s
+          max-attempts: 3
+          multiplier: 2
+
+  security:
+    oauth2:
+      # On VALIDE les JWT des acheteurs / vendeurs
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8090/realms/okit}
+          jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8090/realms/okit/protocol/openid-connect/certs}
+
+okit:
+  paiement:
+    devise: EUR
+    psp:
+      # "stripe" (réel, défaut) ou "fake" (CI / tests sans réseau).
+      mode: ${PSP_MODE:stripe}
+      # Clé de test Stripe (sk_test_...). Fournie via variable d'environnement, JAMAIS commitée.
+      stripe-api-key: ${STRIPE_API_KEY:}
+      # Moyen de paiement de test confirmé côté serveur (carte de test Stripe).
+      stripe-payment-method: ${STRIPE_PAYMENT_METHOD:pm_card_visa}
+    facture:
+      prefixe: FACLI
+    services:
+      commande-url: ${COMMANDE_SERVICE_URL:http://localhost:8085}
+    security:
+      seller-role: SELLER
+      buyer-role: BUYER
+
+# Messagerie RabbitMQ (même convention que catalogue/utilisateur sur main).
+# OFF par défaut ; activée en déploiement via PAIEMENT_MESSAGING_ENABLED=true.
+paiement:
+  messaging:
+    enabled: ${PAIEMENT_MESSAGING_ENABLED:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+
+logging:
+  level:
+    com.okit.paiement: INFO

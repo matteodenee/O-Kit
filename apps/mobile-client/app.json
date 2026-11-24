@@ -36,7 +36,13 @@
       ],
       "expo-router",
       "@react-native-community/datetimepicker",
-      "@stripe/stripe-react-native"
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.okit.mobile",
+          "enableGooglePay": false
+        }
+      ]
     ]
   }
 }

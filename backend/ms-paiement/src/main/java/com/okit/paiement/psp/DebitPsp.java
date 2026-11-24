@@ -1,15 +1,14 @@
 package com.okit.paiement.psp;
 
-import java.math.BigDecimal;
-
 /**
- * Demande de débit envoyée au PSP. L'id de commande sert aussi de clé
- * d'idempotence côté PSP (pas de double encaissement si ms-commande réessaie).
+ * Données nécessaires pour créer une intention de paiement chez le PSP.
+ * Le montant est en centimes et a été calculé CÔTÉ SERVEUR (jamais lu dans la requête).
+ * idCommande sert de clé d'idempotence côté PSP (pas de double intention si réessai).
  */
 public record DebitPsp(
         Long idCommande,
         String idUtilisateur,
-        BigDecimal montantTtc,
+        long montantCentimes,
         String devise
 ) {
 }

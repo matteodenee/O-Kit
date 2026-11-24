@@ -1,27 +1,20 @@
 package com.okit.paiement.psp;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-
 /**
- * Abstraction du prestataire de paiement. Le domaine ne dépend que de cette
- * interface : l'implémentation réelle ({@link StripePspClient}) et celle de test
- * ({@link FakePspClient}) sont interchangeables (propriété okit.paiement.psp.mode).
+ * Abstraction du prestataire de paiement pour les appels RÉSEAU (création d'intention,
+ * remboursement). La vérification de signature des webhooks n'est pas ici : elle est
+ * toujours réelle (crypto, sans réseau), voir {@link StripeWebhookVerifier}.
+ *
+ * Deux implémentations : {@link StripePspClient} (réelle) et {@link FakePspClient} (CI/tests).
  */
 public interface PaiementPspClient {
 
-    /** Débite l'acheteur. Ne lève pas d'exception sur un refus : le refus est un résultat. */
-    ResultatPsp debiter(DebitPsp demande);
+    /** Crée un PaymentIntent (non confirmé) ; l'app le confirmera via la PaymentSheet. */
+    IntentionPsp creerIntention(DebitPsp demande);
 
-    /** Rembourse (total ou partiel) une transaction déjà encaissée. */
-    void rembourser(String referenceTransaction, BigDecimal montant);
+    /** Récupère le client_secret d'une intention existante (idempotence de /intents). */
+    String recupererClientSecret(String paymentIntentId);
 
-    /**
-     * Convertit un montant (ex. 49.90 EUR) dans la plus petite unité monétaire
-     * attendue par les PSP (centimes -> 4990). Vaut pour les devises à 2 décimales
-     * comme l'EUR, seule devise utilisée par O'kit.
-     */
-    static long enPlusPetiteUnite(BigDecimal montant) {
-        return montant.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
-    }
+    /** Rembourse (total ou partiel) un paiement encaissé. */
+    void rembourser(String paymentIntentId, long montantCentimes);
 }

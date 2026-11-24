@@ -2,7 +2,6 @@ package com.okit.paiement.psp;
 
 import com.okit.paiement.config.PaiementProperties;
 import com.stripe.Stripe;
-import com.stripe.exception.CardException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.Refund;
@@ -15,17 +14,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-
 /**
- * Implémentation réelle du PSP via Stripe (mode test).
- *
- * Le contrat avec ms-commande ne transporte pas de carte : le paiement est
- * confirmé côté serveur avec un moyen de paiement de test Stripe
- * (ex. {@code pm_card_visa}). C'est un vrai appel à l'API Stripe, qui produit
- * une transaction visible dans le dashboard — rien n'est simulé ici.
- *
- * Active par défaut (okit.paiement.psp.mode = stripe).
+ * Implémentation réelle via Stripe (mode test). Crée un PaymentIntent NON confirmé :
+ * c'est l'app (PaymentSheet) qui collecte la carte et confirme. Le serveur ne voit
+ * jamais la carte. Actif par défaut (okit.paiement.psp.mode = stripe).
  */
 @Component
 @ConditionalOnProperty(prefix = "okit.paiement.psp", name = "mode", havingValue = "stripe", matchIfMissing = true)
@@ -41,66 +33,60 @@ public class StripePspClient implements PaiementPspClient {
 
     @PostConstruct
     void configurerCle() {
-        Stripe.apiKey = properties.psp().stripeApiKey();
+        Stripe.apiKey = properties.psp().secretKey();
         if (Stripe.apiKey == null || Stripe.apiKey.isBlank()) {
-            log.warn("STRIPE_API_KEY absente : les appels Stripe échoueront. "
-                    + "Renseignez-la dans .env ou passez okit.paiement.psp.mode=fake.");
+            log.warn("Clé secrète Stripe absente : les appels échoueront. "
+                    + "Renseignez STRIPE_API_KEY (.env) ou passez okit.paiement.psp.mode=fake.");
         }
     }
 
     @Override
-    public ResultatPsp debiter(DebitPsp demande) {
-        long montant = PaiementPspClient.enPlusPetiteUnite(demande.montantTtc());
+    public IntentionPsp creerIntention(DebitPsp demande) {
         try {
             PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
-                    .setAmount(montant)
+                    .setAmount(demande.montantCentimes())
                     .setCurrency(demande.devise().toLowerCase())
-                    .setConfirm(true)
-                    .setPaymentMethod(properties.psp().stripePaymentMethod())
                     .setAutomaticPaymentMethods(
                             PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
                                     .setEnabled(true)
-                                    .setAllowRedirects(
-                                            PaymentIntentCreateParams.AutomaticPaymentMethods.AllowRedirects.NEVER)
                                     .build())
                     .putMetadata("id_commande", String.valueOf(demande.idCommande()))
                     .putMetadata("id_utilisateur", demande.idUtilisateur())
                     .build();
 
-            // Idempotence PSP : un seul encaissement même si ms-commande réessaie.
+            // Idempotence : un réessai ne crée pas une seconde intention pour la même commande.
             RequestOptions options = RequestOptions.builder()
                     .setIdempotencyKey("okit-commande-" + demande.idCommande())
                     .build();
 
             PaymentIntent intent = PaymentIntent.create(params, options);
-            if ("succeeded".equals(intent.getStatus())) {
-                return ResultatPsp.accepte(intent.getId());
-            }
-            // Non abouti sans exception (ex. requires_action) : traité comme un refus.
-            return ResultatPsp.refuse("Paiement non abouti (statut Stripe : " + intent.getStatus() + ")");
-
-        } catch (CardException e) {
-            // Carte refusée (ex. pm_card_chargeDeclined) : refus métier, pas une panne.
-            String motif = e.getStripeError() != null && e.getStripeError().getMessage() != null
-                    ? e.getStripeError().getMessage()
-                    : "Carte refusée";
-            return ResultatPsp.refuse(motif);
+            return new IntentionPsp(intent.getId(), intent.getClientSecret());
         } catch (StripeException e) {
-            throw new PspIndisponibleException("Appel Stripe en échec : " + e.getMessage(), e);
+            throw new PspIndisponibleException("Création de l'intention Stripe en échec : " + e.getMessage(), e);
         }
     }
 
     @Override
-    public void rembourser(String referenceTransaction, BigDecimal montant) {
+    public String recupererClientSecret(String paymentIntentId) {
+        try {
+            return PaymentIntent.retrieve(paymentIntentId).getClientSecret();
+        } catch (StripeException e) {
+            throw new PspIndisponibleException(
+                    "Récupération de l'intention " + paymentIntentId + " en échec : " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void rembourser(String paymentIntentId, long montantCentimes) {
         try {
             RefundCreateParams params = RefundCreateParams.builder()
-                    .setPaymentIntent(referenceTransaction)
-                    .setAmount(PaiementPspClient.enPlusPetiteUnite(montant))
+                    .setPaymentIntent(paymentIntentId)
+                    .setAmount(montantCentimes)
                     .build();
             Refund.create(params);
         } catch (StripeException e) {
             throw new PspIndisponibleException(
-                    "Remboursement Stripe en échec pour " + referenceTransaction + " : " + e.getMessage(), e);
+                    "Remboursement Stripe en échec pour " + paymentIntentId + " : " + e.getMessage(), e);
         }
     }
 }

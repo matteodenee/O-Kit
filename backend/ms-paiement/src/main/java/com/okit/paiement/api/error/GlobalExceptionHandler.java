@@ -2,9 +2,9 @@ package com.okit.paiement.api.error;
 
 import com.okit.paiement.domain.exception.EtatInvalideException;
 import com.okit.paiement.domain.exception.NotFoundException;
-import com.okit.paiement.domain.exception.PaiementRefuseException;
 import com.okit.paiement.domain.exception.RequeteInvalideException;
 import com.okit.paiement.psp.PspIndisponibleException;
+import com.okit.paiement.psp.SignatureWebhookInvalideException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -32,10 +32,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    /** Carte refusée par le PSP : 402, l'acheteur n'a pas été débité. */
-    @ExceptionHandler(PaiementRefuseException.class)
-    ProblemDetail paiementRefuse(PaiementRefuseException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.PAYMENT_REQUIRED, ex.getMessage());
+    /** Signature de webhook Stripe absente ou invalide : 400, rien n'est traité. */
+    @ExceptionHandler(SignatureWebhookInvalideException.class)
+    ProblemDetail signatureInvalide(SignatureWebhookInvalideException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     /** PSP injoignable / erreur technique : 503, à retenter. */

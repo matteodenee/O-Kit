@@ -20,12 +20,14 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // Règlement : appelé par ms-commande en transmettant le token de l'acheteur
-                        .requestMatchers("/api/v1/payments/process").hasRole(buyerRole)
-                        // Remboursement : action d'administration / back-office
+                        // Webhook Stripe : route PUBLIQUE (pas de JWT), authentifiée par signature. AVANT /payments/**.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/payments/webhooks/stripe").permitAll()
+                        // Remboursement : action vendeur. AVANT la règle générale /payments/**.
                         .requestMatchers("/api/v1/payments/refund").hasRole(sellerRole)
+                        // Intention + historique acheteur
+                        .requestMatchers("/api/v1/payments/**").hasRole(buyerRole)
                         // Consultation des paiements côté vendeur
                         .requestMatchers("/api/v1/seller/paiements/**").hasRole(sellerRole)
                         // Facture : l'acheteur consulte la sienne, le vendeur toutes

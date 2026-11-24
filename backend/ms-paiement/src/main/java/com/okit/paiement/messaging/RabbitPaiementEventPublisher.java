@@ -1,5 +1,6 @@
 package com.okit.paiement.messaging;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.okit.paiement.messaging.event.PaiementEchoueEvent;
 import com.okit.paiement.messaging.event.PaiementReussiEvent;
 import org.slf4j.Logger;
@@ -10,8 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Publication réelle sur RabbitMQ. Best-effort : un broker indisponible ne doit
- * jamais faire échouer un paiement déjà encaissé — l'erreur est journalisée,
- * la réponse HTTP à ms-commande reste un succès.
+ * jamais faire échouer un paiement déjà encaissé — l'erreur est journalisée.
+ * Messages envoyés en JSON String (même convention que ms-catalogue sur main).
  */
 @Component
 @ConditionalOnProperty(name = "paiement.messaging.enabled", havingValue = "true")
@@ -20,9 +21,11 @@ public class RabbitPaiementEventPublisher implements PaiementEventPublisher {
     private static final Logger log = LoggerFactory.getLogger(RabbitPaiementEventPublisher.class);
 
     private final RabbitTemplate rabbit;
+    private final ObjectMapper objectMapper;
 
-    public RabbitPaiementEventPublisher(RabbitTemplate rabbit) {
+    public RabbitPaiementEventPublisher(RabbitTemplate rabbit, ObjectMapper objectMapper) {
         this.rabbit = rabbit;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -43,9 +46,10 @@ public class RabbitPaiementEventPublisher implements PaiementEventPublisher {
 
     private void publier(String routingKey, Object event, String nom, Long idCommande) {
         try {
-            rabbit.convertAndSend(PaiementMessagingTopology.EXCHANGE, routingKey, event);
+            String payload = objectMapper.writeValueAsString(event);
+            rabbit.convertAndSend(PaiementMessagingTopology.EXCHANGE, routingKey, payload);
             log.debug("Événement {} publié (commande {})", nom, idCommande);
-        } catch (RuntimeException e) {
+        } catch (Exception e) {
             log.error("Échec de publication de l'événement {} (commande {}) : {}",
                     nom, idCommande, e.getMessage());
         }

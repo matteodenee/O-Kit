@@ -1,5 +1,6 @@
 package com.okit.paiement.messaging;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.okit.paiement.api.dto.Requetes.DemandeRemboursement;
 import com.okit.paiement.domain.exception.EtatInvalideException;
 import com.okit.paiement.domain.exception.NotFoundException;
@@ -25,13 +26,16 @@ public class RemboursementListener {
     private static final Logger log = LoggerFactory.getLogger(RemboursementListener.class);
 
     private final PaiementService service;
+    private final ObjectMapper objectMapper;
 
-    public RemboursementListener(PaiementService service) {
+    public RemboursementListener(PaiementService service, ObjectMapper objectMapper) {
         this.service = service;
+        this.objectMapper = objectMapper;
     }
 
     @RabbitListener(queues = PaiementMessagingTopology.REFUND_QUEUE)
-    public void surDemande(RemboursementDemandeEvent event) {
+    public void surDemande(String payload) throws Exception {
+        RemboursementDemandeEvent event = objectMapper.readValue(payload, RemboursementDemandeEvent.class);
         log.info("Demande de remboursement reçue (transaction {}, événement {})",
                 event.idTransaction(), event.idEvenement());
         try {

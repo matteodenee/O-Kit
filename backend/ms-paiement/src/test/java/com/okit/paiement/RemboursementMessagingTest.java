@@ -1,5 +1,6 @@
 package com.okit.paiement;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.okit.paiement.messaging.PaiementMessagingTopology;
 import com.okit.paiement.messaging.event.RemboursementDemandeEvent;
 import com.okit.paiement.persistence.entity.Paiement;
@@ -49,10 +50,12 @@ class RemboursementMessagingTest {
     RabbitTemplate rabbitTemplate;
     @Autowired
     PaiementRepository paiements;
+    @Autowired
+    ObjectMapper objectMapper;
 
     @Test
     @DisplayName("Un événement de remboursement consommé rembourse le paiement")
-    void remboursementParEvenement() {
+    void remboursementParEvenement() throws Exception {
         // Un paiement déjà encaissé de 100,00 € (10 000 centimes).
         Paiement paiement = Paiement.creer(1L, "u1", 10_000L, "EUR");
         paiement.associerIntent("pi_msg_1");
@@ -65,7 +68,7 @@ class RemboursementMessagingTest {
         rabbitTemplate.convertAndSend(
                 PaiementMessagingTopology.REFUND_EXCHANGE,
                 PaiementMessagingTopology.REFUND_REQUESTED_ROUTING_KEY,
-                event);
+                objectMapper.writeValueAsString(event));
 
         // Le listener consomme et enregistre le remboursement (reste REUSSI car partiel).
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {

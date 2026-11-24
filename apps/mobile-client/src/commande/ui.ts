@@ -35,6 +35,7 @@ export function formatDate(iso: string | null) {
 
 export const libelleStatut: Record<StatutCommande, string> = {
   PANIER: 'Panier',
+  EN_ATTENTE_PAIEMENT: 'En attente de paiement',
   CONFIRMEE: 'Confirmée',
   EN_PREPARATION: 'En préparation',
   EXPEDIEE: 'Expédiée',
@@ -56,7 +57,7 @@ export function couleurStatut(statut: StatutCommande) {
 }
 
 export function estAnnulable(statut: StatutCommande) {
-  return statut === 'CONFIRMEE' || statut === 'EN_PREPARATION';
+  return statut === 'EN_ATTENTE_PAIEMENT' || statut === 'CONFIRMEE' || statut === 'EN_PREPARATION';
 }
 
 /** Styles partagés par les écrans panier / commande (même DA que addresses.tsx). */

@@ -113,6 +113,8 @@ services:
       - OIDC_JWK_SET_URI=http://keycloak:8080/realms/okit/protocol/openid-connect/certs
       - PSP_MODE=${PSP_MODE:-stripe}
       - STRIPE_API_KEY=${STRIPE_API_KEY:-}
+      - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
       # Messagerie branchée sur le broker rabbitmq déjà présent dans ce compose.
       - PAIEMENT_MESSAGING_ENABLED=true
       - RABBITMQ_HOST=rabbitmq

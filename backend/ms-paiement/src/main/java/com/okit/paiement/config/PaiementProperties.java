@@ -13,11 +13,12 @@ public record PaiementProperties(
     /**
      * Configuration du prestataire de paiement (PSP) externe : Stripe.
      *
-     * @param mode                 "stripe" (réel, défaut) ou "fake" (CI/tests sans réseau)
-     * @param stripeApiKey         clé secrète de test Stripe (sk_test_...)
-     * @param stripePaymentMethod  moyen de paiement de test confirmé côté serveur (ex. pm_card_visa)
+     * @param mode             "stripe" (réel, défaut) ou "fake" (CI/tests sans réseau)
+     * @param secretKey        clé secrète (sk_test_...), côté serveur uniquement
+     * @param publishableKey   clé publique (pk_test_...), renvoyée à l'app pour initialiser le SDK
+     * @param webhookSecret    secret de signature des webhooks (whsec_...), pour vérifier Stripe-Signature
      */
-    public record Psp(String mode, String stripeApiKey, String stripePaymentMethod) {
+    public record Psp(String mode, String secretKey, String publishableKey, String webhookSecret) {
     }
 
     /** Paramètres de facturation (séquence du type "FACLI <année> <numéro>"). */

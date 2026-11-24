@@ -57,10 +57,10 @@ okit:
     psp:
       # "stripe" (réel, défaut) ou "fake" (CI / tests sans réseau).
       mode: ${PSP_MODE:stripe}
-      # Clé de test Stripe (sk_test_...). Fournie via variable d'environnement, JAMAIS commitée.
-      stripe-api-key: ${STRIPE_API_KEY:}
-      # Moyen de paiement de test confirmé côté serveur (carte de test Stripe).
-      stripe-payment-method: ${STRIPE_PAYMENT_METHOD:pm_card_visa}
+      # Clés Stripe (test). Fournies par variables d'environnement, JAMAIS commitées.
+      secret-key: ${STRIPE_API_KEY:}              # sk_test_... (serveur)
+      publishable-key: ${STRIPE_PUBLISHABLE_KEY:} # pk_test_... (renvoyée à l'app)
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}   # whsec_...  (signature des webhooks)
     facture:
       prefixe: FACLI
     services:

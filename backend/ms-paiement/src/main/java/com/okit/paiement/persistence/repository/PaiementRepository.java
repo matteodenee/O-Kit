@@ -13,10 +13,10 @@ import java.util.Optional;
 /** Spring Data génère le SQL à partir du nom des méthodes. */
 public interface PaiementRepository extends JpaRepository<Paiement, Long> {
 
-    /** Retrouve un paiement par sa référence PSP : point d'entrée du remboursement. */
-    Optional<Paiement> findByIdTransactionPsp(String idTransactionPsp);
+    /** Retrouve un paiement par son PaymentIntent Stripe : point d'entrée du webhook et du remboursement. */
+    Optional<Paiement> findByStripePaymentIntentId(String stripePaymentIntentId);
 
-    /** Idempotence : existe-t-il déjà un règlement encaissé pour cette commande ? */
+    /** Idempotence /intents : existe-t-il déjà une intention active (non échouée) pour cette commande ? */
     Optional<Paiement> findByIdCommandeAndStatutIn(Long idCommande, Collection<StatutPaiement> statuts);
 
     /** Historique des paiements d'un acheteur, les plus récents d'abord. */

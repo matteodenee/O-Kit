@@ -1,19 +1,20 @@
 package com.okit.paiement.persistence.entity;
 
 /**
- * Cycle de vie d'un paiement :
- * EN_ATTENTE -> ACCEPTE | REFUSE, puis ACCEPTE -> REMBOURSE_PARTIEL -> REMBOURSE.
+ * Cycle de vie d'un paiement (vocabulaire du cours) :
+ * CREE (intention créée, en attente de la carte) -> REUSSI | ECHOUE (décidé par le webhook),
+ * puis REUSSI -> REMBOURSE.
  */
 public enum StatutPaiement {
-    EN_ATTENTE, ACCEPTE, REFUSE, REMBOURSE_PARTIEL, REMBOURSE;
+    CREE, REUSSI, ECHOUE, REMBOURSE;
 
-    /** On ne rembourse qu'un paiement encaissé (éventuellement déjà remboursé en partie). */
+    /** On ne rembourse qu'un paiement encaissé. */
     public boolean estRemboursable() {
-        return this == ACCEPTE || this == REMBOURSE_PARTIEL;
+        return this == REUSSI;
     }
 
-    /** Vrai dès que l'argent a été encaissé, même s'il a été rendu depuis. */
+    /** Vrai dès que l'argent a été encaissé (même s'il a été rendu depuis). */
     public boolean estEncaisse() {
-        return this == ACCEPTE || this == REMBOURSE_PARTIEL || this == REMBOURSE;
+        return this == REUSSI || this == REMBOURSE;
     }
 }

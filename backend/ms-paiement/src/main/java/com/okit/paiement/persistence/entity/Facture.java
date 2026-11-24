@@ -56,7 +56,8 @@ public class Facture {
         f.paiement = paiement;
         f.idCommande = paiement.getIdCommande();
         f.idUtilisateur = paiement.getIdUtilisateur();
-        f.montantTtc = paiement.getMontantTtc();
+        // centimes -> euros pour une facture lisible
+        f.montantTtc = BigDecimal.valueOf(paiement.getMontantCentimes(), 2);
         f.devise = paiement.getDevise();
         return f;
     }

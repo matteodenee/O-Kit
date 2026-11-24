@@ -7,13 +7,14 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Un règlement pour une commande. ms-paiement ne connaît ni les produits ni le
+ * Un paiement pour une commande. ms-paiement ne connaît ni les produits ni le
  * détail de la commande : id_commande et id_utilisateur sont des identifiants
- * opaques fournis par ms-commande (aucune clé étrangère inter-service).
+ * opaques. Le montant est en ENTIERS DE CENTIMES (comme Stripe).
+ *
+ * Le statut n'est mis à jour QUE par le webhook Stripe (source de vérité).
  */
 @Entity
 @Table(name = "paiements")
@@ -27,7 +28,6 @@ public class Paiement {
     @Column(name = "id_paiement")
     private Long id;
 
-    /** Identifiant de la commande réglée (renvoyé par ms-commande). */
     @Column(nullable = false)
     private Long idCommande;
 
@@ -35,8 +35,11 @@ public class Paiement {
     @Column(nullable = false)
     private String idUtilisateur;
 
+    /** Identifiant du PaymentIntent Stripe ("pi_..."), unique. */
+    private String stripePaymentIntentId;
+
     @Column(nullable = false)
-    private BigDecimal montantTtc;
+    private long montantCentimes;
 
     @Column(nullable = false)
     private String devise;
@@ -45,14 +48,11 @@ public class Paiement {
     @Column(nullable = false)
     private StatutPaiement statut;
 
-    /** Référence PSP (PaymentIntent Stripe, "pi_..."). C'est l'idTransaction rendu à ms-commande. */
-    private String idTransactionPsp;
-
-    /** Raison du refus renvoyée par le PSP (ex. carte refusée, 402). */
+    /** Raison d'échec renvoyée par Stripe (carte refusée, fonds insuffisants...). */
     private String motifEchec;
 
     @Column(nullable = false)
-    private BigDecimal montantRembourse = BigDecimal.ZERO;
+    private long montantRembourseCentimes;
 
     @CreationTimestamp
     private Instant dateCreation;
@@ -63,50 +63,52 @@ public class Paiement {
     @Version
     private Long version;
 
-    /** Fabrique un paiement en attente, à persister avant l'appel au PSP. */
-    public static Paiement enAttente(Long idCommande, String idUtilisateur, BigDecimal montantTtc, String devise) {
+    /** Crée une intention de paiement (statut CREE), avant l'appel à Stripe. */
+    public static Paiement creer(Long idCommande, String idUtilisateur, long montantCentimes, String devise) {
         Paiement p = new Paiement();
         p.idCommande = idCommande;
         p.idUtilisateur = idUtilisateur;
-        p.montantTtc = montantTtc;
+        p.montantCentimes = montantCentimes;
         p.devise = devise;
-        p.statut = StatutPaiement.EN_ATTENTE;
+        p.statut = StatutPaiement.CREE;
         return p;
     }
 
-    /** Le PSP a encaissé : on mémorise sa référence de transaction. */
-    public void marquerAccepte(String idTransactionPsp) {
-        this.idTransactionPsp = idTransactionPsp;
+    public void associerIntent(String stripePaymentIntentId) {
+        this.stripePaymentIntentId = stripePaymentIntentId;
+    }
+
+    /** Appelé par le webhook sur payment_intent.succeeded. */
+    public void marquerReussi() {
         this.motifEchec = null;
-        this.statut = StatutPaiement.ACCEPTE;
+        this.statut = StatutPaiement.REUSSI;
     }
 
-    /** Le PSP a refusé : on garde le motif pour l'historique et le support. */
-    public void marquerRefuse(String motif) {
+    /** Appelé par le webhook sur payment_intent.payment_failed. */
+    public void marquerEchoue(String motif) {
         this.motifEchec = motif;
-        this.statut = StatutPaiement.REFUSE;
+        this.statut = StatutPaiement.ECHOUE;
     }
 
-    public boolean estAccepte() {
-        return statut != null && statut.estEncaisse();
+    public boolean estReussi() {
+        return statut == StatutPaiement.REUSSI;
     }
 
-    /** Enregistre un remboursement (partiel ou total) déjà exécuté chez le PSP. */
-    public void enregistrerRemboursement(BigDecimal montant) {
+    /** Enregistre un remboursement (partiel ou total) déjà exécuté chez Stripe. */
+    public void enregistrerRemboursement(long montantCentimes) {
         if (statut == null || !statut.estRemboursable()) {
             throw new IllegalStateException("Paiement non remboursable (statut " + statut + ")");
         }
-        if (montant == null || montant.signum() <= 0) {
-            throw new IllegalArgumentException("Montant de remboursement invalide : " + montant);
+        if (montantCentimes <= 0) {
+            throw new IllegalArgumentException("Montant de remboursement invalide : " + montantCentimes);
         }
-        BigDecimal cumul = montantRembourse.add(montant);
-        if (cumul.compareTo(montantTtc) > 0) {
-            throw new IllegalArgumentException("Remboursement cumulé (" + cumul
-                    + ") supérieur au montant payé (" + montantTtc + ")");
+        long cumul = montantRembourseCentimes + montantCentimes;
+        if (cumul > this.montantCentimes) {
+            throw new IllegalArgumentException("Remboursement cumulé supérieur au montant payé");
         }
-        this.montantRembourse = cumul;
-        this.statut = cumul.compareTo(montantTtc) == 0
-                ? StatutPaiement.REMBOURSE
-                : StatutPaiement.REMBOURSE_PARTIEL;
+        this.montantRembourseCentimes = cumul;
+        if (cumul == this.montantCentimes) {
+            this.statut = StatutPaiement.REMBOURSE;
+        }
     }
 }

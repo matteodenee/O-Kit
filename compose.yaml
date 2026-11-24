@@ -74,10 +74,18 @@ services:
       - STOCK_CLIENT_SECRET=${COMMANDE_CLIENT_SECRET:-ms-commande-dev-secret}
       - CATALOGUE_SERVICE_URL=http://catalogue-service:8082
       - STOCK_SERVICE_URL=http://stock-service:8083
+      # Messagerie : consomme les événements de paiement (payment.succeeded/failed)
+      - COMMANDE_MESSAGING_ENABLED=true
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME:-okit}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-change-me-local-only}
     ports:
       - "127.0.0.1:8085:8085"
     depends_on:
       commande-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       keycloak:
         condition: service_started

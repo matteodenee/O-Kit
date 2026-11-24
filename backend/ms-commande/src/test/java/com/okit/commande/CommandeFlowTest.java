@@ -3,9 +3,9 @@ package com.okit.commande;
 import com.okit.commande.client.CatalogueClient;
 import com.okit.commande.client.CatalogueClient.ProduitCatalogue;
 import com.okit.commande.client.PaiementClient;
-import com.okit.commande.client.PaiementClient.ResultatPaiement;
 import com.okit.commande.client.StockClient;
 import com.okit.commande.domain.exception.StockInsuffisantException;
+import com.okit.commande.domain.service.CommandeService;
 import com.okit.commande.persistence.repository.CommandeRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +38,8 @@ class CommandeFlowTest extends AbstractIntegrationTest {
     MockMvc mvc;
     @Autowired
     CommandeRepository commandeRepository;
+    @Autowired
+    CommandeService commandeService;
 
     // Les autres microservices sont simulés
     @MockitoBean
@@ -45,17 +47,14 @@ class CommandeFlowTest extends AbstractIntegrationTest {
     @MockitoBean
     StockClient stockClient;
     @MockitoBean
-    PaiementClient paiementClient;
+    PaiementClient paiementClient;   // utilisé seulement pour les remboursements d'annulation
 
     @BeforeEach
     void setUp() {
         commandeRepository.deleteAll();
-        // Produit 1 : flocable, 50 EUR HT, TVA 20 %, tailles M (id 11) et L (id 12)
         when(catalogueClient.getProduit(1L)).thenReturn(produit(1L, true));
-        // Produit 2 : non flocable
         when(catalogueClient.getProduit(2L)).thenReturn(produit(2L, false));
         when(stockClient.estDisponible(anyLong(), anyInt())).thenReturn(true);
-        when(paiementClient.payer(anyLong(), anyString(), any())).thenReturn(new ResultatPaiement(true, "TX-1"));
     }
 
     @Test
@@ -95,26 +94,49 @@ class CommandeFlowTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Validation : paiement, décrément du stock, commande CONFIRMEE, panier vidé")
+    @DisplayName("Validation : stock réservé, commande EN_ATTENTE_PAIEMENT, panier vidé")
     void validationOk() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 2);
 
         mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
                         .contentType(MediaType.APPLICATION_JSON).content(ADRESSE))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.statut").value("CONFIRMEE"))
-                .andExpect(jsonPath("$.idTransaction").value("TX-1"))
+                .andExpect(jsonPath("$.statut").value("EN_ATTENTE_PAIEMENT"))
+                .andExpect(jsonPath("$.idTransaction").doesNotExist())
                 .andExpect(jsonPath("$.adresseLivraison.ville").value("Paris"));
 
         verify(stockClient).decrementer(startsWith("CMD-"), eq(List.of(new StockClient.LigneStock(11L, 2))));
         mvc.perform(get("/api/v1/panier").with(acheteur("u1")))
                 .andExpect(jsonPath("$.lignes").isEmpty());
-        mvc.perform(get("/api/v1/commandes").with(acheteur("u1")))
-                .andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test
-    @DisplayName("Stock insuffisant à la validation : 409, remboursement, panier conservé")
+    @DisplayName("Événement paiement réussi : la commande passe à CONFIRMEE avec sa transaction")
+    void paiementReussi() throws Exception {
+        Long id = validerPanier("u1", 11L, 2);
+
+        commandeService.confirmerPaiement(id, "pi_123");
+
+        String json = mvc.perform(get("/api/v1/commandes/" + id).with(acheteur("u1")))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(json, "$.statut")).isEqualTo("CONFIRMEE");
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(json, "$.idTransaction")).isEqualTo("pi_123");
+    }
+
+    @Test
+    @DisplayName("Événement paiement échoué : la commande est ANNULEE et le stock libéré")
+    void paiementEchoue() throws Exception {
+        Long id = validerPanier("u1", 11L, 2);
+
+        commandeService.annulerPourPaiementEchoue(id);
+
+        mvc.perform(get("/api/v1/commandes/" + id).with(acheteur("u1")))
+                .andExpect(jsonPath("$.statut").value("ANNULEE"));
+        verify(stockClient).liberer(startsWith("CMD-"), eq(List.of(new StockClient.LigneStock(11L, 2))));
+    }
+
+    @Test
+    @DisplayName("Stock insuffisant à la validation : 409, aucun paiement, panier conservé")
     void validationStockInsuffisant() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 2);
         doThrow(new StockInsuffisantException(List.of(new StockInsuffisantException.Manque(11L, 2, 1))))
@@ -125,19 +147,19 @@ class CommandeFlowTest extends AbstractIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.manques[0].variantId").value(11));
 
-        verify(paiementClient).rembourser(eq("TX-1"), any(BigDecimal.class));
+        verify(paiementClient, never()).rembourser(anyString(), any());
         mvc.perform(get("/api/v1/panier").with(acheteur("u1")))
                 .andExpect(jsonPath("$.lignes.length()").value(1));
     }
 
     @Test
-    @DisplayName("Annulation d'une ligne : stock libéré, total recalculé")
+    @DisplayName("Annulation d'une ligne (commande payée) : stock libéré, total recalculé")
     void annulationLigne() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 1);
         ajouterAuPanier("u1", 1L, 12L, 1);
-        mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
-                .contentType(MediaType.APPLICATION_JSON).content(ADRESSE));
-        Long idCommande = commandeRepository.findAll().getFirst().getId();
+        Long idCommande = validerPanier("u1");
+        commandeService.confirmerPaiement(idCommande, "TX-1");
+
         String json = mvc.perform(get("/api/v1/commandes/" + idCommande).with(acheteur("u1")))
                 .andReturn().getResponse().getContentAsString();
         long ligne = JsonPath.<Number>read(json, "$.lignes[0].idLigneCommande").longValue();
@@ -153,7 +175,7 @@ class CommandeFlowTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Prix modifié au catalogue avant la validation : 409 sans paiement, panier mis à jour, puis validation au nouveau prix")
+    @DisplayName("Prix modifié au catalogue avant la validation : 409, puis validation au nouveau prix")
     void validationPrixModifie() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 1);
         when(catalogueClient.getProduit(1L)).thenReturn(produit(1L, true, "60.00", "ACTIF"));
@@ -161,7 +183,6 @@ class CommandeFlowTest extends AbstractIntegrationTest {
         mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
                         .contentType(MediaType.APPLICATION_JSON).content(ADRESSE))
                 .andExpect(status().isConflict());
-        verify(paiementClient, never()).payer(anyLong(), anyString(), any());
 
         mvc.perform(get("/api/v1/panier").with(acheteur("u1")))
                 .andExpect(jsonPath("$.lignes[0].prixUnitaireHt").value(60.00))
@@ -169,12 +190,12 @@ class CommandeFlowTest extends AbstractIntegrationTest {
 
         mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
                         .contentType(MediaType.APPLICATION_JSON).content(ADRESSE))
-                .andExpect(status().isCreated());
-        verify(paiementClient).payer(anyLong(), eq("u1"), eq(new BigDecimal("76.90")));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.statut").value("EN_ATTENTE_PAIEMENT"));
     }
 
     @Test
-    @DisplayName("Produit désactivé avant la validation : 409 sans paiement ni décrément")
+    @DisplayName("Produit désactivé avant la validation : 409 sans décrément")
     void validationProduitDesactive() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 1);
         when(catalogueClient.getProduit(1L)).thenReturn(produit(1L, true, "50.00", "DESACTIVE"));
@@ -183,17 +204,15 @@ class CommandeFlowTest extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(ADRESSE))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Maillot 1 (M)")));
-        verify(paiementClient, never()).payer(anyLong(), anyString(), any());
         verify(stockClient, never()).decrementer(anyString(), anyList());
     }
 
     @Test
-    @DisplayName("Deux annulations simultanées : un seul remboursement")
+    @DisplayName("Deux annulations simultanées (commande payée) : un seul remboursement")
     void annulationsConcurrentes() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 1);
-        mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
-                .contentType(MediaType.APPLICATION_JSON).content(ADRESSE));
-        Long id = commandeRepository.findAll().getFirst().getId();
+        Long id = validerPanier("u1");
+        commandeService.confirmerPaiement(id, "TX-1");
         // Remboursement lent : sans verrou, les deux requêtes passeraient la vérification du statut
         doAnswer(inv -> {
             Thread.sleep(300);
@@ -215,9 +234,7 @@ class CommandeFlowTest extends AbstractIntegrationTest {
     @DisplayName("Un acheteur ne voit pas les commandes d'un autre : 404")
     void isolationUtilisateurs() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 1);
-        mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
-                .contentType(MediaType.APPLICATION_JSON).content(ADRESSE));
-        Long id = commandeRepository.findAll().getFirst().getId();
+        Long id = validerPanier("u1");
 
         mvc.perform(get("/api/v1/commandes/" + id).with(acheteur("u2"))).andExpect(status().isNotFound());
     }
@@ -226,9 +243,8 @@ class CommandeFlowTest extends AbstractIntegrationTest {
     @DisplayName("Vendeur : expédition sans code de suivi refusée, puis acceptée avec")
     void vendeurExpedition() throws Exception {
         ajouterAuPanier("u1", 1L, 11L, 1);
-        mvc.perform(post("/api/v1/commandes").with(acheteur("u1"))
-                .contentType(MediaType.APPLICATION_JSON).content(ADRESSE));
-        Long id = commandeRepository.findAll().getFirst().getId();
+        Long id = validerPanier("u1");
+        commandeService.confirmerPaiement(id, "TX-1");
         String url = "/api/v1/seller/commandes/" + id + "/statut";
 
         mvc.perform(patch(url).with(vendeur()).contentType(MediaType.APPLICATION_JSON)
@@ -249,6 +265,20 @@ class CommandeFlowTest extends AbstractIntegrationTest {
                         .content("{\"idProduit\": %d, \"idVariante\": %d, \"quantite\": %d}"
                                 .formatted(idProduit, idVariante, qte)))
                 .andExpect(status().isCreated());
+    }
+
+    /** Valide le panier courant et renvoie l'id de la commande (EN_ATTENTE_PAIEMENT). */
+    private Long validerPanier(String user) throws Exception {
+        mvc.perform(post("/api/v1/commandes").with(acheteur(user))
+                        .contentType(MediaType.APPLICATION_JSON).content(ADRESSE))
+                .andExpect(status().isCreated());
+        return commandeRepository.findAll().getLast().getId();
+    }
+
+    /** Ajoute une ligne puis valide : renvoie l'id de la commande. */
+    private Long validerPanier(String user, Long idVariante, int qte) throws Exception {
+        ajouterAuPanier(user, 1L, idVariante, qte);
+        return validerPanier(user);
     }
 
     private static RequestPostProcessor acheteur(String sub) {

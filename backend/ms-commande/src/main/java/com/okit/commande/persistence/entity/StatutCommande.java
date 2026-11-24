@@ -21,8 +21,12 @@ public enum StatutCommande {
         };
     }
 
-    /** Une commande peut être annulée (en entier ou ligne par ligne) tant qu'elle n'est pas expédiée. */
+    /**
+     * Annulable tant qu'elle n'est pas expédiée : avant paiement (EN_ATTENTE_PAIEMENT, abandon
+     * sans remboursement) comme après confirmation. Le remboursement éventuel est décidé en aval
+     * selon la présence d'une transaction (cf. annulerCommande / RabbitPaiementClient).
+     */
     public boolean estAnnulable() {
-        return this == CONFIRMEE || this == EN_PREPARATION;
+        return this == EN_ATTENTE_PAIEMENT || this == CONFIRMEE || this == EN_PREPARATION;
     }
 }

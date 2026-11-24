@@ -1,16 +1,14 @@
 package com.okit.paiement.messaging;
 
-import java.math.BigDecimal;
-
 /**
- * Publication des événements de paiement. Deux implémentations interchangeables :
- * RabbitMQ (réelle) et no-op (quand la messagerie est désactivée).
+ * Publication des événements de paiement (après le webhook). Deux implémentations
+ * interchangeables : RabbitMQ (réelle) et no-op (messagerie désactivée). Montants en centimes.
  */
 public interface PaiementEventPublisher {
 
-    void publierReussi(Long idCommande, String idUtilisateur, String idTransaction,
-                       BigDecimal montantTtc, String devise);
+    void publierReussi(Long idCommande, String idUtilisateur, String paymentIntentId,
+                       long montantCentimes, String devise);
 
     void publierEchoue(Long idCommande, String idUtilisateur,
-                       BigDecimal montantTtc, String devise, String motif);
+                       long montantCentimes, String devise, String motif);
 }

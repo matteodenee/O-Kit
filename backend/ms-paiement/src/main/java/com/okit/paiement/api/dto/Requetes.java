@@ -12,14 +12,14 @@ public final class Requetes {
     private Requetes() {
     }
 
-    /** POST /api/v1/payments/process : appelé par ms-commande avec le token de l'acheteur. */
-    public record DemandePaiement(
-            @NotNull Long idCommande,
-            @NotNull @DecimalMin(value = "0.00", inclusive = false) BigDecimal montantTtc
-    ) {
+    /**
+     * POST /api/v1/payments/intents : l'app ne donne QUE l'id de commande.
+     * Le montant est calculé côté serveur (jamais lu dans la requête).
+     */
+    public record DemandeIntention(@NotNull Long idCommande) {
     }
 
-    /** POST /api/v1/payments/refund : remboursement d'une transaction encaissée. */
+    /** POST /api/v1/payments/refund : remboursement d'une transaction encaissée (montant en euros). */
     public record DemandeRemboursement(
             @NotBlank String idTransaction,
             @NotNull @DecimalMin(value = "0.00", inclusive = false) BigDecimal montantTtc

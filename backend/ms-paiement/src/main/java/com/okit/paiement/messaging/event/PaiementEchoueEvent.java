@@ -1,16 +1,15 @@
 package com.okit.paiement.messaging.event;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Événement PAYMENT_FAILED publié quand le PSP refuse le règlement. */
+/** Événement publié après le webhook payment_intent.payment_failed. */
 public record PaiementEchoueEvent(
         UUID idEvenement,
         int version,
         Long idCommande,
         String idUtilisateur,
-        BigDecimal montantTtc,
+        long montantCentimes,
         String devise,
         String motif,
         Instant dateHeure
@@ -18,8 +17,8 @@ public record PaiementEchoueEvent(
     public static final int VERSION = 1;
 
     public static PaiementEchoueEvent nouveau(Long idCommande, String idUtilisateur,
-                                              BigDecimal montantTtc, String devise, String motif) {
+                                              long montantCentimes, String devise, String motif) {
         return new PaiementEchoueEvent(UUID.randomUUID(), VERSION,
-                idCommande, idUtilisateur, montantTtc, devise, motif, Instant.now());
+                idCommande, idUtilisateur, montantCentimes, devise, motif, Instant.now());
     }
 }

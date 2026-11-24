@@ -77,7 +77,8 @@ export default function ValidationScreen() {
         codePostal: adresse.postalCode ?? '',
         ville: adresse.city,
       });
-      router.replace(`/commandes/${commande.idCommande}?confirmee=1`);
+      // La commande est créée : on passe au paiement par carte (PaymentSheet).
+      router.replace(`/paiement/${commande.idCommande}`);
     } catch (orderError) {
       if (orderError instanceof CommandeApiError && orderError.manques.length > 0) {
         setError(`${orderError.message}. Ajuste les quantités dans ton panier.`);

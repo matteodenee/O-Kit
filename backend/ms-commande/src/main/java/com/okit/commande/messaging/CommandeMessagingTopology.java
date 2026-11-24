@@ -15,6 +15,11 @@ public final class CommandeMessagingTopology {
     public static final String DEAD_LETTER_QUEUE = "commande-service.paiement.v1.dlq";
     public static final String DEAD_LETTER_ROUTING_KEY = "commande-service.paiement.v1.failed";
 
+    // Publication des demandes de remboursement (annulation d'une commande payée) :
+    // exchange des retours/avoirs, consommé par ms-paiement (RemboursementListener).
+    public static final String REFUND_EXCHANGE = "okit.retour.events";
+    public static final String REFUND_REQUESTED_ROUTING_KEY = "refund.requested.v1";
+
     private CommandeMessagingTopology() {
     }
 }

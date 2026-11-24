@@ -24,6 +24,12 @@ public class CommandeRabbitConfiguration {
         return new TopicExchange(CommandeMessagingTopology.PAIEMENT_EXCHANGE, true, false);
     }
 
+    /** Exchange des retours/avoirs : on y PUBLIE les demandes de remboursement (annulations). */
+    @Bean
+    TopicExchange retourEventsExchange() {
+        return new TopicExchange(CommandeMessagingTopology.REFUND_EXCHANGE, true, false);
+    }
+
     @Bean
     DirectExchange paiementEventsDeadLetterExchange() {
         return new DirectExchange(CommandeMessagingTopology.DEAD_LETTER_EXCHANGE, true, false);

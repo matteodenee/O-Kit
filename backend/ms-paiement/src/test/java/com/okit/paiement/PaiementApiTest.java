@@ -1,6 +1,7 @@
 package com.okit.paiement;
 
-import com.jayway.jsonpath.JsonPath;
+import com.okit.paiement.client.CommandeClient;
+import com.okit.paiement.persistence.entity.Paiement;
 import com.okit.paiement.persistence.entity.StatutPaiement;
 import com.okit.paiement.persistence.repository.FactureRepository;
 import com.okit.paiement.persistence.repository.PaiementRepository;
@@ -8,19 +9,28 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** TI-contrat : endpoints REST de ms-paiement avec une vraie base, PSP factice, sans broker. */
+/** TI-contrat : flux du cours (intention + webhook source de vérité), PSP factice, vraie base. */
 class PaiementApiTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -30,17 +40,25 @@ class PaiementApiTest extends AbstractIntegrationTest {
     @Autowired
     FactureRepository factures;
 
+    // ms-commande n'est pas démarré : on simule la récupération du montant (calculé serveur).
+    @MockitoBean
+    CommandeClient commandeClient;
+
+    @Value("${okit.paiement.psp.webhook-secret}")
+    String webhookSecret;
+
     @BeforeEach
-    void clean() {
+    void setUp() {
         factures.deleteAll();
         paiements.deleteAll();
+        when(commandeClient.recupererMontantCentimes(eq(1L), any())).thenReturn(4_990L); // 49,90 €
     }
 
     @Test
-    @DisplayName("Sans token : 401 ; acheteur sur le remboursement (route vendeur) : 403")
+    @DisplayName("Sans token : 401 sur /intents ; acheteur sur /refund : 403")
     void securite() throws Exception {
-        mvc.perform(post("/api/v1/payments/process").contentType(MediaType.APPLICATION_JSON)
-                        .content(corpsPaiement(1L, "49.90")))
+        mvc.perform(post("/api/v1/payments/intents").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idCommande\":1}"))
                 .andExpect(status().isUnauthorized());
 
         mvc.perform(post("/api/v1/payments/refund").with(acheteur("u1"))
@@ -50,83 +68,122 @@ class PaiementApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Paiement accepté : 200, statut ACCEPTE, idTransaction et facture générés")
-    void paiementAccepte() throws Exception {
-        mvc.perform(process("u1", 1L, "49.90"))
+    @DisplayName("POST /intents : 200, client_secret + publishable key renvoyés")
+    void creationIntention() throws Exception {
+        mvc.perform(post("/api/v1/payments/intents").with(acheteur("u1"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"idCommande\":1}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.statut").value("ACCEPTE"))
-                .andExpect(jsonPath("$.idCommande").value(1))
-                .andExpect(jsonPath("$.idTransaction", startsWith("pi_fake_")));
+                .andExpect(jsonPath("$.clientSecret", startsWith("pi_fake_")))
+                .andExpect(jsonPath("$.publishableKey").value("pk_test_fake"));
 
-        // La facture de la commande est consultable.
-        mvc.perform(get("/api/v1/invoices/1").with(acheteur("u1")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.numero", startsWith("FACLI-")))
-                .andExpect(jsonPath("$.montantTtc").value(49.90));
+        // une intention CREE a été tracée pour la commande 1
+        assertThat(paiements.findByIdCommandeAndStatutIn(1L, java.util.Set.of(StatutPaiement.CREE))).isPresent();
     }
 
     @Test
-    @DisplayName("Paiement refusé par le PSP : 402, aucune facture")
-    void paiementRefuse() throws Exception {
-        mvc.perform(process("u1", 2L, "49.02"))      // centimes = 02 -> refus du PSP factice
-                .andExpect(status().isPaymentRequired());
+    @DisplayName("Webhook signé payment_intent.succeeded : paiement REUSSI + facture, source de vérité")
+    void webhookSucces() throws Exception {
+        seedPaiementCree("pi_ok");
 
-        mvc.perform(get("/api/v1/invoices/2").with(acheteur("u1")))
-                .andExpect(status().isNotFound());
+        String payload = evenement("evt_1", "payment_intent.succeeded", "pi_ok");
+        mvc.perform(post("/api/v1/payments/webhooks/stripe")
+                        .header("Stripe-Signature", signer(payload))
+                        .content(payload))
+                .andExpect(status().isOk());
+
+        Paiement p = paiements.findByStripePaymentIntentId("pi_ok").orElseThrow();
+        assertThat(p.getStatut()).isEqualTo(StatutPaiement.REUSSI);
+        assertThat(factures.findByIdCommande(p.getIdCommande())).isPresent();
     }
 
     @Test
-    @DisplayName("Idempotence : payer deux fois la même commande n'encaisse qu'une fois")
-    void idempotence() throws Exception {
-        String premier = mvc.perform(process("u1", 1L, "49.90"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String second = mvc.perform(process("u1", 1L, "49.90"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    @DisplayName("Webhook à signature invalide : 400, rien n'est traité")
+    void webhookSignatureInvalide() throws Exception {
+        seedPaiementCree("pi_bad");
 
-        // Même transaction renvoyée, un seul paiement encaissé en base.
-        assertThat(JsonPath.read(premier, "$.idTransaction").toString())
-                .isEqualTo(JsonPath.read(second, "$.idTransaction").toString());
-        assertThat(paiements.findByIdCommandeAndStatutIn(1L,
-                java.util.Set.of(StatutPaiement.ACCEPTE)).isPresent()).isTrue();
-        assertThat(paiements.count()).isEqualTo(1);
+        String payload = evenement("evt_2", "payment_intent.succeeded", "pi_bad");
+        mvc.perform(post("/api/v1/payments/webhooks/stripe")
+                        .header("Stripe-Signature", "t=1,v1=faux")
+                        .content(payload))
+                .andExpect(status().isBadRequest());
+
+        assertThat(paiements.findByStripePaymentIntentId("pi_bad").orElseThrow().getStatut())
+                .isEqualTo(StatutPaiement.CREE);
     }
 
     @Test
-    @DisplayName("Facture d'un autre acheteur : 404 (isolation)")
-    void isolationFacture() throws Exception {
-        mvc.perform(process("u1", 1L, "49.90")).andExpect(status().isOk());
+    @DisplayName("Webhook rejoué (même event_id) : traité une seule fois (idempotence)")
+    void webhookIdempotent() throws Exception {
+        seedPaiementCree("pi_dup");
+        String payload = evenement("evt_dup", "payment_intent.succeeded", "pi_dup");
 
-        mvc.perform(get("/api/v1/invoices/1").with(acheteur("u2")))
-                .andExpect(status().isNotFound());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/v1/payments/webhooks/stripe")
+                    .header("Stripe-Signature", signer(payload)).content(payload))
+                    .andExpect(status().isOk());
+        }
+
+        // une seule facture malgré les deux livraisons
+        assertThat(factures.count()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("Remboursement par le vendeur : 204, montant remboursé enregistré")
+    @DisplayName("Webhook payment_failed : paiement ECHOUE")
+    void webhookEchec() throws Exception {
+        seedPaiementCree("pi_ko");
+        String payload = evenement("evt_3", "payment_intent.payment_failed", "pi_ko");
+
+        mvc.perform(post("/api/v1/payments/webhooks/stripe")
+                        .header("Stripe-Signature", signer(payload)).content(payload))
+                .andExpect(status().isOk());
+
+        assertThat(paiements.findByStripePaymentIntentId("pi_ko").orElseThrow().getStatut())
+                .isEqualTo(StatutPaiement.ECHOUE);
+    }
+
+    @Test
+    @DisplayName("Remboursement vendeur après succès : 204, montant remboursé enregistré")
     void remboursement() throws Exception {
-        String reponse = mvc.perform(process("u1", 1L, "49.90"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String idTransaction = JsonPath.read(reponse, "$.idTransaction");
+        seedPaiementCree("pi_ref");
+        // on le passe REUSSI via webhook
+        String payload = evenement("evt_ref", "payment_intent.succeeded", "pi_ref");
+        mvc.perform(post("/api/v1/payments/webhooks/stripe")
+                .header("Stripe-Signature", signer(payload)).content(payload)).andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/payments/refund").with(vendeur())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"idTransaction\":\"%s\",\"montantTtc\":49.90}".formatted(idTransaction)))
+                        .content("{\"idTransaction\":\"pi_ref\",\"montantTtc\":49.90}"))
                 .andExpect(status().isNoContent());
 
-        var paiement = paiements.findByIdTransactionPsp(idTransaction).orElseThrow();
-        assertThat(paiement.getStatut()).isEqualTo(StatutPaiement.REMBOURSE);
-        assertThat(paiement.getMontantRembourse()).isEqualByComparingTo("49.90");
+        Paiement p = paiements.findByStripePaymentIntentId("pi_ref").orElseThrow();
+        assertThat(p.getStatut()).isEqualTo(StatutPaiement.REMBOURSE);
+        assertThat(p.getMontantRembourseCentimes()).isEqualTo(4_990L);
     }
 
     // ------------------------------------------------------------------ utilitaires
 
-    private org.springframework.test.web.servlet.RequestBuilder process(String user, Long idCommande, String montant) {
-        return post("/api/v1/payments/process").with(acheteur(user))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(corpsPaiement(idCommande, montant));
+    private void seedPaiementCree(String paymentIntentId) {
+        Paiement p = Paiement.creer(1L, "u1", 4_990L, "EUR");
+        p.associerIntent(paymentIntentId);
+        paiements.save(p);
     }
 
-    private static String corpsPaiement(Long idCommande, String montant) {
-        return "{\"idCommande\":%d,\"montantTtc\":%s}".formatted(idCommande, montant);
+    private static String evenement(String eventId, String type, String paymentIntentId) {
+        return "{\"id\":\"%s\",\"object\":\"event\",\"type\":\"%s\",\"data\":{\"object\":{\"id\":\"%s\"}}}"
+                .formatted(eventId, type, paymentIntentId);
+    }
+
+    /** Reproduit la signature Stripe : header "t=<ts>,v1=<HMAC-SHA256(ts.payload)>". */
+    private String signer(String payload) throws Exception {
+        long t = System.currentTimeMillis() / 1000;
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] raw = mac.doFinal((t + "." + payload).getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : raw) {
+            hex.append(String.format("%02x", b));
+        }
+        return "t=" + t + ",v1=" + hex;
     }
 
     private static RequestPostProcessor acheteur(String sub) {

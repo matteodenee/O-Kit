@@ -53,12 +53,13 @@ class RemboursementMessagingTest {
     @Test
     @DisplayName("Un événement de remboursement consommé rembourse le paiement")
     void remboursementParEvenement() {
-        // Un paiement déjà encaissé de 100 EUR.
-        Paiement paiement = Paiement.enAttente(1L, "u1", new BigDecimal("100.00"), "EUR");
-        paiement.marquerAccepte("pi_msg_1");
+        // Un paiement déjà encaissé de 100,00 € (10 000 centimes).
+        Paiement paiement = Paiement.creer(1L, "u1", 10_000L, "EUR");
+        paiement.associerIntent("pi_msg_1");
+        paiement.marquerReussi();
         paiements.save(paiement);
 
-        // On publie une demande de remboursement partiel de 30 EUR (refund.requested.v1).
+        // On publie une demande de remboursement partiel de 30,00 € (refund.requested.v1).
         RemboursementDemandeEvent event = new RemboursementDemandeEvent(
                 UUID.randomUUID(), 1, "pi_msg_1", new BigDecimal("30.00"), 1L, "retour accepté", Instant.now());
         rabbitTemplate.convertAndSend(
@@ -66,11 +67,11 @@ class RemboursementMessagingTest {
                 PaiementMessagingTopology.REFUND_REQUESTED_ROUTING_KEY,
                 event);
 
-        // Le listener consomme et enregistre le remboursement.
+        // Le listener consomme et enregistre le remboursement (reste REUSSI car partiel).
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            Paiement rafraichi = paiements.findByIdTransactionPsp("pi_msg_1").orElseThrow();
-            assertThat(rafraichi.getStatut()).isEqualTo(StatutPaiement.REMBOURSE_PARTIEL);
-            assertThat(rafraichi.getMontantRembourse()).isEqualByComparingTo("30.00");
+            Paiement rafraichi = paiements.findByStripePaymentIntentId("pi_msg_1").orElseThrow();
+            assertThat(rafraichi.getStatut()).isEqualTo(StatutPaiement.REUSSI);
+            assertThat(rafraichi.getMontantRembourseCentimes()).isEqualTo(3_000L);
         });
     }
 }

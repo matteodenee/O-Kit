@@ -79,12 +79,21 @@ export default function CommandeDetailScreen() {
     setError(null);
     setMessage(null);
     try {
+      const etaitPayee = commande.statut !== 'EN_ATTENTE_PAIEMENT';
       if (confirmation.type === 'commande') {
         setCommande(await annulerCommande(authenticatedFetch, commande.idCommande));
-        setMessage('Ta commande est annulée. Le remboursement est en cours.');
+        setMessage(
+          etaitPayee
+            ? 'Ta commande est annulée. Le remboursement est en cours.'
+            : 'Ta commande est abandonnée. Aucun montant n’a été débité.',
+        );
       } else {
         setCommande(await annulerLigne(authenticatedFetch, commande.idCommande, confirmation.idLigne));
-        setMessage('L’article est annulé. Le remboursement est en cours.');
+        setMessage(
+          etaitPayee
+            ? 'L’article est annulé. Le remboursement est en cours.'
+            : 'L’article est retiré. Aucun montant n’a été débité.',
+        );
       }
       setConfirmation(null);
     } catch (cancelError) {
@@ -95,6 +104,8 @@ export default function CommandeDetailScreen() {
   }
 
   const annulable = commande ? estAnnulable(commande.statut) : false;
+  // Avant paiement, l'annulation est un simple abandon : rien n'a été débité, donc rien à rembourser.
+  const payee = commande ? commande.statut !== 'EN_ATTENTE_PAIEMENT' : false;
   const nbLignesActives = commande?.lignes.filter((l) => l.statut === 'ACTIVE').length ?? 0;
 
   const boiteConfirmation = (texte: string) => (
@@ -160,7 +171,7 @@ export default function CommandeDetailScreen() {
               <View style={ui.row}>
                 <Text style={ui.sectionTitle}>Suivi</Text>
                 <Text style={[ui.badge, styleStatut(commande.statut)]}>
-                  {libelleStatut[commande.statut].toUpperCase()}
+                  {(libelleStatut[commande.statut] ?? commande.statut).toUpperCase()}
                 </Text>
               </View>
               {commande.codeSuiviTransporteur ? (
@@ -191,7 +202,13 @@ export default function CommandeDetailScreen() {
                         <Text style={ui.dangerText}>Annuler cet article</Text>
                       </Pressable>
                     ) : null}
-                    {enConfirmation ? boiteConfirmation('Annuler cet article ? Il te sera remboursé.') : null}
+                    {enConfirmation
+                      ? boiteConfirmation(
+                          payee
+                            ? 'Annuler cet article ? Il te sera remboursé.'
+                            : 'Retirer cet article ? La commande n’étant pas payée, rien ne sera débité.',
+                        )
+                      : null}
                   </LigneArticle>
                 );
               })}
@@ -209,7 +226,11 @@ export default function CommandeDetailScreen() {
               </Pressable>
             ) : null}
             {confirmation?.type === 'commande'
-              ? boiteConfirmation('Annuler toute la commande ? Tu seras intégralement remboursé.')
+              ? boiteConfirmation(
+                  payee
+                    ? 'Annuler toute la commande ? Tu seras intégralement remboursé.'
+                    : 'Abandonner cette commande ? Elle n’est pas payée, rien ne sera débité.',
+                )
               : null}
           </View>
         ) : null}

@@ -5,6 +5,7 @@ import { getUnreadCount } from './api/stock';
 import { applicationUrl, isExclusiveSeller, keycloak } from './auth/keycloak';
 import CatalogueManager from './catalogue/CatalogueManager';
 import CommandeManager from './commande/CommandeManager';
+import PaiementManager from './paiement/PaiementManager';
 import StockManager from './stock/StockManager';
 import NotificationBell from './stock/NotificationBell';
 import './styles.css';
@@ -45,7 +46,7 @@ function currentAuthenticationState(): AuthenticationState {
 
 export default function App() {
   const [authentication, setAuthentication] = useState<AuthenticationState>(initialState);
-  const [activeSection, setActiveSection] = useState<'overview' | 'catalogue' | 'stock' | 'commandes'>('overview');
+  const [activeSection, setActiveSection] = useState<'overview' | 'catalogue' | 'stock' | 'commandes' | 'paiements'>('overview');
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const synchronizeAuthentication = useCallback(() => {
@@ -256,6 +257,13 @@ export default function App() {
             >
               Commandes
             </button>
+            <button
+                className={activeSection === 'paiements' ? 'active' : undefined}
+                type="button"
+                onClick={() => setActiveSection('paiements')}
+            >
+              Paiements
+            </button>
           </nav>
           <button className="logout-button" type="button" onClick={logout}>
             Déconnexion
@@ -268,6 +276,8 @@ export default function App() {
               <StockManager request={catalogueRequest} />
           ) : activeSection === 'commandes' ? (
               <CommandeManager request={catalogueRequest} />
+          ) : activeSection === 'paiements' ? (
+              <PaiementManager request={catalogueRequest} />
           ) : (
               <>
                 <header className="dashboard-header">
@@ -321,6 +331,14 @@ export default function App() {
                     <p>Accepte, prépare, expédie ou annule les commandes des acheteurs.</p>
                     <button className="inline-link" type="button" onClick={() => setActiveSection('commandes')}>
                       Ouvrir les Commandes →
+                    </button>
+                  </article>
+                  <article className="catalogue-card">
+                    <p className="eyebrow">PAIEMENTS</p>
+                    <h3>Suivre les paiements</h3>
+                    <p>Consulte les règlements Stripe et déclenche des remboursements.</p>
+                    <button className="inline-link" type="button" onClick={() => setActiveSection('paiements')}>
+                      Ouvrir les Paiements →
                     </button>
                   </article>
                 </section>

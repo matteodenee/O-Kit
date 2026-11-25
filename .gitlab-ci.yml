@@ -14,6 +14,7 @@ k8s-lint:
     - kubectl kustomize k8s/services/ms-catalogue/
     - kubectl kustomize k8s/services/ms-utilisateur/
     - kubectl kustomize k8s/services/ms-commande/
+    - kubectl kustomize k8s/services/ms-paiement/
     - kubectl kustomize k8s/services/ms-stock/
     - kubectl kustomize infra/kubernetes/gateway/
     - kubectl kustomize infra/keycloak/
@@ -115,6 +116,41 @@ test:ms-utilisateur:
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - backend/ms-utilisateur/**/*
+        - .gitlab-ci.yml
+
+test:ms-paiement:
+  stage: test
+  image: maven:3.9.11-eclipse-temurin-21-alpine
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd backend/ms-paiement
+    - mvn --batch-mode --no-transfer-progress clean verify
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - backend/ms-paiement/target/surefire-reports/TEST-*.xml
+    paths:
+      - backend/ms-paiement/target/surefire-reports/
+    expire_in: 1 week
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - backend/ms-paiement/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-paiement/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - backend/ms-paiement/**/*
         - .gitlab-ci.yml
 
 test:api-gateway:
@@ -252,6 +288,29 @@ build:ms-stock:
         - k8s/services/ms-stock/**/*
         - .gitlab-ci.yml
 
+build:ms-paiement:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/ms-paiement
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-paiement
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-paiement/**/*
+        - k8s/services/ms-paiement/**/*
+        - .gitlab-ci.yml
+
 .scan-user-stack-image:
   stage: scan
   image:
@@ -340,4 +399,39 @@ deploy:ms-stock:
       changes:
         - backend/ms-stock/**/*
         - k8s/services/ms-stock/**/*
+        - .gitlab-ci.yml
+
+deploy:ms-paiement:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs:
+    - build:ms-paiement
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecte que dans le workspace du job, jamais commite
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-paiement/kustomization.yaml'
+    - kubectl kustomize k8s/services/ms-paiement/ > /tmp/ms-paiement.yaml
+    - kubectl apply --dry-run=server -f /tmp/ms-paiement.yaml
+    - kubectl apply -f /tmp/ms-paiement.yaml
+    - kubectl rollout status deploy/ms-paiement --timeout=5m
+  environment:
+    name: polytech-dams5-07
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-paiement/**/*
+        - k8s/services/ms-paiement/**/*
         - .gitlab-ci.yml

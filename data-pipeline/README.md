@@ -272,6 +272,164 @@ psql -h localhost -U okit_user -d postgres \
      -v db_name=okit_analytics -f sql/init.sql
 ```
 
+### 5.1 Base `okit_reco` et rôle lecture seule (Tâche 2)
+
+La Tâche 2 utilise une base dédiée `okit_reco` et un rôle `okit_reco_ro`
+limité à `SELECT`. Le script `sql/init-reco.sql` est rejouable : il crée la
+base, le rôle, les trois tables finales, les trois tables de staging et les
+index seulement s’ils n’existent pas. Les types sont alignés sur le schéma
+Scala du pipeline (`INTEGER`, `BIGINT`, `DOUBLE PRECISION`, `VARCHAR`,
+`TIMESTAMPTZ`).
+
+Le mot de passe n’est jamais écrit dans le dépôt. Il est saisi sans écho :
+
+```bash
+cd data-pipeline
+read -rsp 'Mot de passe PostgreSQL admin (okit_user) : ' PGPASSWORD_ADMIN; echo
+read -rsp 'Mot de passe okit_reco_ro : ' RECO_DB_PASSWORD; echo
+
+docker exec -i -e PGPASSWORD="$PGPASSWORD_ADMIN" o-kit-postgres-1 \
+  psql -U okit_user -d postgres -v ON_ERROR_STOP=1 \
+  -v reco_password="$RECO_DB_PASSWORD" -f - < sql/init-reco.sql
+
+unset PGPASSWORD_ADMIN RECO_DB_PASSWORD
+```
+
+Droits accordés :
+
+- `CONNECT` sur `okit_reco` ;
+- `USAGE` sur le schéma `public` ;
+- `SELECT` sur `reco_user_profiles`, `reco_item_similarities` et
+  `reco_segment_top_products` ;
+- `ALTER DEFAULT PRIVILEGES` pour les futures tables du même propriétaire.
+
+Les tables de staging ne sont pas accessibles au rôle lecture seule.
+
+### 5.2 Export du catalogue et régénération sur les IDs réels
+
+Le pipeline doit utiliser les identifiants de `ms-catalogue`, pas les IDs
+synthétiques `p0001`. `export-catalogue.sh` exporte les produits `ACTIF` au
+format attendu par `--products-source` :
+
+```text
+product_id,title,category,price
+```
+
+```bash
+cd data-pipeline
+read -rsp 'Mot de passe okit_catalogue : ' CATALOGUE_DB_PASSWORD; echo
+export CATALOGUE_DB_PASSWORD
+
+./export-catalogue.sh          # écrit data/raw/catalogue.csv
+unset CATALOGUE_DB_PASSWORD
+```
+
+Régénération complète vers `okit_reco` :
+
+```bash
+cd data-pipeline
+export PRODUCTS_SOURCE=data/raw/catalogue.csv
+export HERO_PRODUCT_ID=1       # premier ID du catalogue exporté
+export DB_NAME=okit_reco
+
+read -rsp 'Mot de passe okit_user : ' OKIT_ANALYTICS_DB_PASSWORD; echo
+
+./run.sh generate
+./run.sh pipeline
+
+unset OKIT_ANALYTICS_DB_PASSWORD PRODUCTS_SOURCE HERO_PRODUCT_ID DB_NAME
+```
+
+Vérification des identifiants :
+
+```bash
+read -rsp 'Mot de passe okit_user : ' PGPASSWORD_ADMIN; echo
+
+docker exec -e PGPASSWORD="$PGPASSWORD_ADMIN" o-kit-postgres-1 \
+  psql -U okit_user -d okit_reco -c "
+    SELECT count(DISTINCT source_product_id) AS produits_distincts,
+           count(*) AS similarities,
+           count(*) FILTER (WHERE source_product_id !~ '^[0-9]+$') AS non_numeriques
+    FROM reco_item_similarities;"
+```
+
+Comparaison avec le catalogue :
+
+```bash
+read -rsp 'Mot de passe okit_catalogue : ' PGPASSWORD_CATALOGUE; echo
+
+docker exec -e PGPASSWORD="$PGPASSWORD_CATALOGUE" o-kit-postgres-1 \
+  psql -U okit_catalogue -d okit_catalogue -tAc \
+  "SELECT id_produit FROM produit WHERE statut = 'ACTIF' ORDER BY 1" \
+  | sort > /tmp/okit-catalogue-ids.txt
+
+docker exec -e PGPASSWORD="$PGPASSWORD_ADMIN" o-kit-postgres-1 \
+  psql -U okit_user -d okit_reco -tAc \
+  "SELECT DISTINCT source_product_id FROM reco_item_similarities ORDER BY 1" \
+  | sort > /tmp/okit-reco-ids.txt
+
+comm -23 /tmp/okit-reco-ids.txt /tmp/okit-catalogue-ids.txt
+# aucune ligne = tous les IDs de reco existent dans le catalogue
+```
+
+### 5.3 Chargement des tables `reco_*` dans la PostgreSQL du cluster
+
+Le pipeline Spark tourne hors du cluster. Pour alimenter la base utilisée par
+`ms-recommandation`, créer d’abord la base et le rôle sur `postgres-db`, puis
+charger les données par port-forward.
+
+```bash
+export NS=polytech-dams5-07
+
+read -rsp 'Mot de passe okit_reco_ro (cluster) : ' RECO_DB_PASSWORD; echo
+kubectl -n "$NS" exec -i deploy/postgres-db -- \
+  psql -U postgres -v ON_ERROR_STOP=1 \
+  -v reco_password="$RECO_DB_PASSWORD" -f - < data-pipeline/sql/init-reco.sql
+unset RECO_DB_PASSWORD
+```
+
+Port-forward sur un port local libre (`15432` pour ne pas masquer le
+PostgreSQL local) :
+
+```bash
+kubectl -n "$NS" port-forward deploy/postgres-db 15432:5432
+```
+
+Dans un second terminal, exporter les données locales :
+
+```bash
+read -rsp 'Mot de passe PostgreSQL local (okit_user) : ' LOCAL_DB_PASSWORD; echo
+
+PGPASSWORD="$LOCAL_DB_PASSWORD" pg_dump \
+  -h 127.0.0.1 -p 5432 -U okit_user -d okit_reco \
+  --data-only \
+  --table=reco_user_profiles \
+  --table=reco_item_similarities \
+  --table=reco_segment_top_products \
+  -f /tmp/okit-reco-data.sql
+
+unset LOCAL_DB_PASSWORD
+```
+
+Puis remplacer les données du cluster (utiliser le rôle propriétaire créé par
+`init-reco.sql`, ici `postgres`) :
+
+```bash
+read -rsp 'Mot de passe PostgreSQL cluster : ' CLUSTER_DB_PASSWORD; echo
+
+PGPASSWORD="$CLUSTER_DB_PASSWORD" psql \
+  -h 127.0.0.1 -p 15432 -U postgres -d okit_reco \
+  -c 'TRUNCATE reco_item_similarities, reco_segment_top_products, reco_user_profiles'
+
+PGPASSWORD="$CLUSTER_DB_PASSWORD" psql \
+  -h 127.0.0.1 -p 15432 -U postgres -d okit_reco \
+  -f /tmp/okit-reco-data.sql
+
+unset CLUSTER_DB_PASSWORD
+```
+
+Aucune valeur de mot de passe n’est affichée ni versionnée.
+
 ---
 
 ## 6. Configuration

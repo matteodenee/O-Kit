@@ -20,6 +20,7 @@ import {
 } from '../../api/commande';
 import { getStockStatuses, StockStatus } from '../../api/stock';
 import { useAuth } from '../../auth/AuthProvider';
+import { RecommandationsSection } from '../../catalogue/RecommandationsSection';
 import { BoutonLien } from '../../commande/BoutonLien';
 import { couleurs, formatPrix, prixTtc, ui } from '../../commande/ui';
 
@@ -315,6 +316,8 @@ export default function ProduitScreen() {
                 )}
               </Pressable>
             </View>
+
+            <RecommandationsSection productId={produit.id} />
           </View>
         ) : null}
       </View>

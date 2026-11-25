@@ -23,6 +23,21 @@ test('the buyer profile links to the protected address management route', async 
   assert.match(addressesRoute, /Choisis d'abord une autre adresse par défaut/u);
 });
 
+test('the address route requires an existing business profile', async () => {
+  const addressesRoute = await readFile(
+    join(projectDirectory, 'src/app/addresses.tsx'),
+    'utf8'
+  );
+
+  assert.match(addressesRoute, /getCurrentUserProfile\(authenticatedFetch\)/u);
+  assert.match(addressesRoute, /if\s*\(!loadedProfile\)/u);
+  assert.match(addressesRoute, /setProfileGuardState\(['"]missing['"]\)/u);
+  assert.match(
+    addressesRoute,
+    /profileGuardState\s*===\s*['"]missing['"][\s\S]*?<Redirect\s+href=["']\/\?profile=1["']/u
+  );
+});
+
 test('the address API client covers create update default and archive operations', async () => {
   const addressApi = await readFile(
     join(projectDirectory, 'src/api/userAddresses.ts'),

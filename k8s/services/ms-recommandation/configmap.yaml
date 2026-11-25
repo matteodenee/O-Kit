@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-recommandation-config
+  labels:
+    app.kubernetes.io/name: ms-recommandation
+    app.kubernetes.io/instance: okit
+    app.kubernetes.io/part-of: okit
+    app.kubernetes.io/component: backend
+data:
+  SERVER_PORT: "8086"
+  RECO_DB_URL: jdbc:postgresql://postgres-db:5432/okit_reco
+  RECO_DB_USERNAME: okit_reco_ro

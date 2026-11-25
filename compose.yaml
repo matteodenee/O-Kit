@@ -188,6 +188,9 @@ services:
       # Sans ça, l'issuer dépend de l'URL appelée et ms-stock refuse l'un ou l'autre type de jeton.
       KC_HOSTNAME: http://localhost:8090
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Secret du client ms-commande, injecté dans okit-realm.json à l'import du realm.
+      # Doit rester identique à STOCK_CLIENT_SECRET du service ms-commande.
+      OKIT_MS_COMMANDE_CLIENT_SECRET: ${COMMANDE_CLIENT_SECRET:-ms-commande-dev-secret}
     ports:
       - "127.0.0.1:8090:8080"
     volumes:

@@ -1,15 +1,18 @@
 package com.okit.commande.api.error;
 
 import com.okit.commande.domain.exception.*;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Transforme nos exceptions en réponses HTTP au format ProblemDetail (comme ms-stock). */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -45,6 +48,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ServiceIndisponibleException.class)
     ProblemDetail serviceIndisponible(ServiceIndisponibleException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
+    /**
+     * Keycloak refuse de délivrer le jeton de service de ms-commande (secret client invalide…) :
+     * on ne peut pas appeler ms-stock. Le détail technique reste dans les logs.
+     */
+    @ExceptionHandler(OAuth2AuthorizationException.class)
+    ProblemDetail jetonServiceIndisponible(OAuth2AuthorizationException ex) {
+        log.error("Jeton de service ms-commande indisponible : {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Le service de commande est momentanément indisponible, vous n'avez pas été débité");
     }
 
     /** Deux requêtes simultanées sur le même panier / la même commande. */

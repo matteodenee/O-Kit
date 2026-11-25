@@ -23,14 +23,14 @@ FROM eclipse-temurin:21-jre-alpine AS runtime
 
 WORKDIR /app
 
-# Création d'un groupe et d'un utilisateur non-root pour la sécurité
-RUN addgroup -S spring && adduser -S spring -G spring
+# Création d'un groupe et d'un utilisateur non-root pour la sécurité (UID/GID 10001 compatible K8s)
+RUN addgroup -S -g 10001 spring && adduser -S -u 10001 -G spring spring
 
 # Copie du JAR généré depuis le builder
-COPY --from=builder --chown=spring:spring /app/target/*.jar app.jar
+COPY --from=builder --chown=10001:10001 /app/target/*.jar app.jar
 
 # Utilisation de l'utilisateur non-root
-USER spring:spring
+USER 10001:10001
 
 # Port exposé pour ms-catalogue
 EXPOSE 8082

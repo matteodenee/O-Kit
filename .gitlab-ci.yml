@@ -311,6 +311,29 @@ build:ms-paiement:
         - k8s/services/ms-paiement/**/*
         - .gitlab-ci.yml
 
+build:ms-catalogue:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/ms-catalogue
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-catalogue
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-catalogue/**/*
+        - k8s/services/ms-catalogue/**/*
+        - .gitlab-ci.yml
+
 .scan-user-stack-image:
   stage: scan
   image:
@@ -341,6 +364,24 @@ scan:api-gateway:
   needs: ["build:api-gateway"]
   variables:
     IMAGE_NAME: api-gateway
+
+scan:ms-catalogue:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.58.1
+    entrypoint: [""]
+  needs: ["build:ms-catalogue"]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+  script:
+    - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/ms-catalogue:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-catalogue/**/*
+        - k8s/services/ms-catalogue/**/*
+        - .gitlab-ci.yml
 
 deploy:user-stack:
   stage: deploy
@@ -434,4 +475,38 @@ deploy:ms-paiement:
       changes:
         - backend/ms-paiement/**/*
         - k8s/services/ms-paiement/**/*
+        - .gitlab-ci.yml
+
+deploy:ms-catalogue:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs: ["scan:ms-catalogue"]
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecté que dans le workspace du job, jamais commité
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-catalogue/kustomization.yaml'
+    - kubectl kustomize k8s/services/ms-catalogue/ > /tmp/ms-catalogue.yaml
+    - kubectl apply --dry-run=server -f /tmp/ms-catalogue.yaml
+    - kubectl apply -f /tmp/ms-catalogue.yaml
+    - kubectl rollout status deploy/ms-catalogue --timeout=5m
+  environment:
+    name: polytech-dams5-07
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-catalogue/**/*
+        - k8s/services/ms-catalogue/**/*
         - .gitlab-ci.yml

@@ -4,7 +4,7 @@
 
 Le socle `infra/keycloak` déploie :
 
-- Keycloak 26.0.5 en mode serveur ;
+- Keycloak 26.8.2 en mode serveur ;
 - PostgreSQL comme stockage dédié et persistant ;
 - le realm `okit` depuis la configuration versionnée ;
 - le profil utilisateur Keycloak qui réserve le prénom et le nom aux usages
@@ -23,6 +23,11 @@ GitLab du projet avec un tag volontairement invalide jusqu'à ce qu'un SHA Git
 immuable soit publié. Le Deployment référence le Secret `gitlab-registry`.
 
 Le namespace cible est `polytech-dams5-07`.
+
+L'image remplace temporairement Guava 33.6.0 fourni par Keycloak 26.8.2 par la
+version corrective 33.7.2. Ce remplacement ciblé doit être supprimé dès qu'une
+version officielle de Keycloak embarque une version de Guava au moins
+équivalente.
 
 ## Exposition et issuer
 

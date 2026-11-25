@@ -16,6 +16,7 @@ k8s-lint:
     - kubectl kustomize k8s/services/ms-commande/
     - kubectl kustomize k8s/services/ms-paiement/
     - kubectl kustomize k8s/services/ms-stock/
+    - kubectl kustomize k8s/services/backoffice/
     - kubectl kustomize infra/kubernetes/gateway/
     - kubectl kustomize infra/keycloak/
     - kubectl kustomize infra/kubernetes/overlays/user-staging/
@@ -334,6 +335,29 @@ build:ms-catalogue:
         - k8s/services/ms-catalogue/**/*
         - .gitlab-ci.yml
 
+build:backoffice:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/backoffice
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" apps/seller-backoffice
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - apps/seller-backoffice/**/*
+        - k8s/services/backoffice/**/*
+        - .gitlab-ci.yml
+
 .scan-user-stack-image:
   stage: scan
   image:
@@ -509,4 +533,40 @@ deploy:ms-catalogue:
       changes:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
+        - .gitlab-ci.yml
+
+deploy:backoffice:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs:
+    - build:backoffice
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecte que dans le workspace du job, jamais commite
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/backoffice/kustomization.yaml'
+    - kubectl kustomize k8s/services/backoffice/ > /tmp/backoffice.yaml
+    - kubectl apply --dry-run=server -f /tmp/backoffice.yaml
+    - kubectl apply -f /tmp/backoffice.yaml
+    - kubectl rollout status deploy/backoffice --timeout=5m
+  environment:
+    name: polytech-dams5-07
+    url: https://dams5-07.students.polytech.lange.xyz
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - apps/seller-backoffice/**/*
+        - k8s/services/backoffice/**/*
         - .gitlab-ci.yml

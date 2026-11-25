@@ -64,6 +64,16 @@ spec:
                 secretKeyRef:
                   name: ms-paiement-secrets
                   key: stripe-api-key
+            - name: STRIPE_PUBLISHABLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ms-paiement-secrets
+                  key: stripe-publishable-key
+            - name: STRIPE_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ms-paiement-secrets
+                  key: stripe-webhook-secret
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

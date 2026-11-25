@@ -192,3 +192,58 @@ kubectl -n polytech-dams5-07 rollout undo deploy/ms-recommandation
 
 Ou `kubectl delete -k k8s/services/ms-recommandation` pour retirer le service.
 Ne jamais supprimer la base `okit_reco`.
+
+## Comment les produits recommandés sont choisis
+
+Les recommandations sont calculées en amont par le pipeline Spark, puis
+simplement lues par l'API au moment où l'utilisateur ouvre une fiche produit.
+`ms-recommandation` ne lance jamais de calcul.
+
+### Calcul (Spark, en batch)
+
+1. **Co-occurrence par session** : deux produits sont liés lorsqu'ils
+   apparaissent dans la même session (vus, ajoutés au panier ou achetés).
+2. **Pondération par l'action** : un achat compte 5, un ajout au panier 3 et
+   une vue 1. Deux produits achetés ensemble sont donc plus fortement liés que
+   deux produits simplement consultés.
+3. **Classement** : pour chaque produit source, les 10 produits les mieux
+   classés sont conservés (`rank` de 1 à 10), le produit source étant exclu.
+4. **Segments** : les utilisateurs sont répartis en 4 segments par KMeans sur
+   leur récence, leur fréquence et leur montant d'achats (RFM). Les
+   similarités sont calculées par segment, plus une version générique
+   (`segment = -1`) tous segments confondus.
+5. **Produits populaires** : une table distincte garde les 10 produits les
+   plus populaires par segment et au global. Elle sert de repli.
+
+Résultat dans PostgreSQL (`okit_reco`) : `reco_item_similarities`,
+`reco_segment_top_products` et `reco_user_profiles`.
+
+### Sélection au clic (API)
+
+`GET /api/v1/recommendations?productId={id}&limit={n}` :
+
+1. lit les similarités du produit pour `segment = -1`, triées par rang ;
+2. si la liste est plus courte que `limit`, la complète avec les produits
+   populaires globaux, sans doublon et sans le produit consulté ;
+3. renumérote les rangs de 1 à N ;
+4. renvoie `strategy = generic_item` dès qu'une similarité existe, et
+   `segment_fallback` lorsque le produit n'en a aucune (par exemple un
+   produit inconnu).
+
+L'API renvoie au plus 10 résultats (10 voisins par produit, 10 populaires par
+segment). Elle ne renvoie que des identifiants, des scores et des rangs : le
+front récupère ensuite les fiches produit auprès du catalogue.
+
+### Limites actuelles
+
+- **Pas de personnalisation** : seuls les résultats génériques sont servis.
+  Les identifiants utilisateur du pipeline sont pseudonymisés et ne
+  correspondent pas aux comptes Keycloak.
+- **Données synthétiques** : les événements viennent d'un générateur, pas
+  d'usages réels. L'application n'émet pas encore de clickstream.
+- **Aucun critère de contenu** : la catégorie, la marque et le prix ne sont
+  pas utilisés, uniquement la co-occurrence.
+- **Disponibilité non filtrée** : un produit retiré peut être recommandé ; le
+  front ignore les produits introuvables.
+- **Score indicatif** : il sert à ordonner les résultats, ce n'est pas une
+  probabilité et il peut dépasser 1.

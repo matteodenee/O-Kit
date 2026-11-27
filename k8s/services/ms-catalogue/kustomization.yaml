@@ -4,6 +4,13 @@ kind: Kustomization
 namespace: polytech-dams5-07
 
 resources:
+  - configmap.yaml
   - deployment.yaml
   - service.yaml
   - servicemonitor.yaml
+
+images:
+  # Tag immuable = SHA du commit construit (le tag latest est interdit)
+  - name: ms-catalogue
+    newName: registry.gitlab.com/iwa-group2/o-kit/ms-catalogue
+    newTag: replace-me

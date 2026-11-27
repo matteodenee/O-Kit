@@ -19,6 +19,11 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Override des versions gérées par Spring Boot 4.1.1 pour corriger des CVE HIGH remontées par Trivy. -->
+        <!-- Jackson 3 (tools.jackson) : DoS CVE-2026-89407/89425/68497/91776/91777 -> corrigé en 3.1.7 (reste dans la ligne 3.1 livrée par Boot 4.1.1). -->
+        <jackson-bom.version>3.1.7</jackson-bom.version>
+        <!-- Tomcat embarqué : CVE-2026-68525 (bypass auth FORM) -> corrigé en 11.0.29. -->
+        <tomcat.version>11.0.29</tomcat.version>
     </properties>
 
     <dependencies>

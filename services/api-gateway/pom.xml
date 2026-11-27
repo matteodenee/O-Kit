@@ -21,9 +21,9 @@
         <java.version>21</java.version>
         <spring-cloud.version>2025.1.3</spring-cloud.version>
         <!-- Override de la version gérée par Spring Boot 4.1.1 pour corriger des CVE HIGH remontées par Trivy. -->
-        <!-- Jackson 3 (tools.jackson) : DoS CVE-2026-89407/89425/68497/91776/91777 -> corrigé en 3.2.3. -->
+        <!-- Jackson 3 (tools.jackson) : DoS CVE-2026-89407/89425/68497/91776/91777 -> corrigé en 3.1.7 (reste dans la ligne 3.1 livrée par Boot 4.1.1). -->
         <!-- (gateway en reactor-netty, pas de Tomcat ici.) -->
-        <jackson-bom.version>3.2.3</jackson-bom.version>
+        <jackson-bom.version>3.1.7</jackson-bom.version>
     </properties>
 
     <dependencyManagement>

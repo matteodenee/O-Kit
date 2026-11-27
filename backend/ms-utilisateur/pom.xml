@@ -24,6 +24,8 @@
         <jackson-bom.version>3.1.7</jackson-bom.version>
         <!-- Tomcat embarqué : CVE-2026-68525 (bypass auth FORM) -> corrigé en 11.0.29. -->
         <tomcat.version>11.0.29</tomcat.version>
+        <!-- Client RabbitMQ : CVE-2026-63337/69219/69220/75516 (chargement de classes, DoS) -> corrigé en 5.34.0. -->
+        <rabbit-amqp-client.version>5.34.0</rabbit-amqp-client.version>
     </properties>
 
     <dependencies>

@@ -63,6 +63,11 @@ spring:
               uri: ${STOCK_SERVICE_URL:http://localhost:8083}
               predicates:
                   - Path=/api/v1/seller/**
+            - id: recommandation-service
+              uri: ${RECOMMANDATION_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/v1/recommendations/**
+                - Method=GET
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:

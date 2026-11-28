@@ -92,6 +92,7 @@ export type ProductDetail = {
   equipe: ProductReference | null;
   tauxTva: number;
   variantes: { id: number; taille: Taille }[];
+  photoUrl?: string | null;
 };
 
 export async function getProduct(authenticatedFetch: AuthenticatedFetch, id: number) {

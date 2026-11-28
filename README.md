@@ -127,6 +127,13 @@ npm run typecheck
 Le guide complet, notamment pour Android, Keycloak et les scénarios BUYER et
 SELLER, se trouve dans [`README_DEVELOPPEUR.md`](README_DEVELOPPEUR.md).
 
+## Rapport data + IA
+
+Le rapport d'une page (choix techniques, modèle de profilage, mesures
+avant/après) est dans [`bench/RAPPORT.md`](bench/RAPPORT.md).
+Les mesures détaillées et le script de reproduction sont dans
+[`bench/RESULTATS.md`](bench/RESULTATS.md) et `bench/run_bench.sh`.
+
 ## Documentation
 
 - [`user-service`](backend/ms-utilisateur/README.md)

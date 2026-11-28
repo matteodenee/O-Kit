@@ -28,3 +28,17 @@ CVE-2026-42198
 # Contournement de la protection MITM via downgrade SCRAM-SHA-256-PLUS.
 # Accepté le 2026-11-27 : connexion KC<->PostgreSQL interne au cluster, non exposée.
 CVE-2026-54291
+
+# --- Spring Framework 6.2 (ms-catalogue, Spring Boot 3.5.16) ---
+# RCE/SSRF via XsltView (spring-webmvc). Corrigé seulement en Spring 7.0.9
+# (Spring Boot 4) : aucun correctif dans la ligne 6.2.
+# Accepté le 2026-11-28 : ms-catalogue est une API REST JSON (@RestController),
+# sans XsltView ni résolution de vues ; la faille exige le rendu d'une XsltView.
+CVE-2026-47884
+# Corruption de flux SSE avec fragments de vues (spring-webmvc). Corrigé
+# seulement en Spring 7.0.9 (Spring Boot 4).
+# Accepté le 2026-11-28 : ms-catalogue n'utilise ni SSE (SseEmitter,
+# text/event-stream) ni fragments de vues.
+CVE-2026-47890
+# Les deux entrées ci-dessus sont à retirer lors de la migration de
+# ms-catalogue vers Spring Boot 4 (Spring Framework 7).

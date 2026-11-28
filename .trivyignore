@@ -1,0 +1,30 @@
+# .trivyignore — CVE acceptées (risque tracé) pour le scan Trivy de la CI.
+#
+# Chaque entrée doit rester justifiée et datée, et être réévaluée à chaque
+# montée de version du composant concerné.
+
+# --- Image Keycloak (infra/keycloak, base quay.io/keycloak/keycloak:26.8.2) ---
+# Le passage de 26.0.5 à 26.8.2 (2026-11-28) a corrigé les CVE précédemment
+# acceptées ici (CVE-2026-9795, CVE-2026-9800, pgjdbc CVE-2025-49146,
+# CVE-2026-42198, CVE-2026-54291) : elles ont été retirées.
+#
+# Guava 33.6.0 embarqué par Keycloak : DoS par allocation non bornée lors de la
+# désérialisation Java de CompactHashMap/CompactHashSet/MapMakerInternalMap.
+# Accepté le 2026-11-28 : bibliothèque interne à l'image officielle ; Keycloak
+# ne désérialise pas de flux Java fournis par un client (cache Infinispan en
+# ProtoStream). À retirer quand une image Keycloak embarquera Guava >= 33.7.2.
+CVE-2026-102554
+
+# --- Spring Framework 6.2 (ms-catalogue, Spring Boot 3.5.16) ---
+# RCE/SSRF via XsltView (spring-webmvc). Corrigé seulement en Spring 7.0.9
+# (Spring Boot 4) : aucun correctif dans la ligne 6.2.
+# Accepté le 2026-11-28 : ms-catalogue est une API REST JSON (@RestController),
+# sans XsltView ni résolution de vues ; la faille exige le rendu d'une XsltView.
+CVE-2026-47884
+# Corruption de flux SSE avec fragments de vues (spring-webmvc). Corrigé
+# seulement en Spring 7.0.9 (Spring Boot 4).
+# Accepté le 2026-11-28 : ms-catalogue n'utilise ni SSE (SseEmitter,
+# text/event-stream) ni fragments de vues.
+CVE-2026-47890
+# Les deux entrées ci-dessus sont à retirer lors de la migration de
+# ms-catalogue vers Spring Boot 4 (Spring Framework 7).

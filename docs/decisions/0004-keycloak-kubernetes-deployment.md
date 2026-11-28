@@ -19,7 +19,8 @@ séparées de la base métier du service utilisateur.
 ## Décision
 
 - Keycloak est déployé dans le namespace `polytech-dams5-07` avec une image
-  optimisée construite à partir de la version `26.0.5` déjà validée en local.
+  optimisée construite à partir de la version `26.0.5` déjà validée en local
+  (montée en `26.8.2` le 2026-11-28 pour corriger les CVE remontées par Trivy).
   L'optimisation Quarkus, le support PostgreSQL, les probes et les métriques
   sont intégrés pendant le build afin de conserver un système de fichiers
   racine en lecture seule à l'exécution.

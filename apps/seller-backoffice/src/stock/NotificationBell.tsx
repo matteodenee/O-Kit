@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CatalogueRequest } from '../api/catalogue';
+import { IconBell } from '../ui/icons';
 import {
     getUnreadCount,
     listNotifications,
@@ -75,34 +76,40 @@ export default function NotificationBell({ request }: { request: CatalogueReques
     };
 
     return (
-        <div style={{ position: 'relative' }}>
-            <button type="button" onClick={toggle} aria-label={`Notifications, ${count} non lues`}>
-                🔔{count > 0 && <strong style={{ color: '#c62828' }}> {count}</strong>}
+        <div className="notif">
+            <button className="icon-btn" type="button" onClick={toggle} aria-label={`Notifications, ${count} non lues`}>
+                <IconBell />
+                {count > 0 ? <span className="dot">{count > 9 ? '9+' : count}</span> : null}
             </button>
-            {open && (
-                <div role="dialog" style={{ position: 'absolute', right: 0, zIndex: 10, width: 320, maxHeight: 400, overflow: 'auto', background: '#fff', color: '#111', border: '1px solid #ccc', padding: 8 }}>
-                    {error && <p className="alert error" role="alert">{error}</p>}
-                    {items.some((n) => !n.read) && (
-                        <button type="button" onClick={readAll}>Tout marquer comme lu</button>
+            {open ? (
+                <div className="notif-panel" role="dialog" aria-label="Notifications">
+                    <div className="notif-head">
+                        <strong>Notifications</strong>
+                        {items.some((n) => !n.read) ? (
+                            <button className="inline-link" type="button" onClick={readAll}>Tout marquer comme lu</button>
+                        ) : null}
+                    </div>
+                    {error ? <p className="alert error" role="alert">{error}</p> : null}
+                    {items.length === 0 ? (
+                        <p className="notif-empty">Aucune notification.</p>
+                    ) : (
+                        <ul className="notif-list">
+                            {items.map((n) => (
+                                <li key={n.id}>
+                                    <button
+                                        type="button"
+                                        className={n.read ? 'notif-item' : 'notif-item unread'}
+                                        onClick={() => read(n)}
+                                    >
+                                        <span>{n.message}</span>
+                                        <small>{new Date(n.createdAt).toLocaleString('fr-FR')}</small>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
                     )}
-                    {items.length === 0 && <p>Aucune notification.</p>}
-                    <ul style={{ listStyle: 'none', padding: 0 }}>
-                        {items.map((n) => (
-                            <li key={n.id}>
-                                <button
-                                    type="button"
-                                    onClick={() => read(n)}
-                                    style={{ fontWeight: n.read ? 'normal' : 'bold', textAlign: 'left', width: '100%' }}
-                                >
-                                    {n.message}
-                                    <br />
-                                    <small>{new Date(n.createdAt).toLocaleString('fr-FR')}</small>
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
                 </div>
-            )}
+            ) : null}
         </div>
     );
 }

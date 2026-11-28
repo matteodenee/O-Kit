@@ -29,6 +29,12 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:okit}
+    password: ${RABBITMQ_PASSWORD:change-me-local-only}
+
   security:
     oauth2:
       # 1) On VALIDE les JWT des acheteurs / vendeurs (comme ms-stock)
@@ -59,6 +65,11 @@ okit:
     security:
       seller-role: SELLER
       buyer-role: BUYER
+
+# Consommation des événements de paiement (OFF par défaut : activée en déploiement).
+commande:
+  messaging:
+    enabled: ${COMMANDE_MESSAGING_ENABLED:false}
 
 management:
   endpoints:

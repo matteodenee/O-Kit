@@ -630,7 +630,14 @@ Wi-Fi sans câble nécessitent une autre procédure. Les contrôles de démarrag
 (`curl`, `docker compose ps`, `adb reverse --list`) restent indispensables au
 diagnostic local.
 
-## 13. Documents de référence
+## 13. Rapport data + IA
+
+Le rapport d'une page (choix techniques, modèle de profilage, mesures
+avant/après) est dans [`bench/RAPPORT.md`](bench/RAPPORT.md).
+Les mesures détaillées et le script de reproduction sont dans
+[`bench/RESULTATS.md`](bench/RESULTATS.md) et `bench/run_bench.sh`.
+
+## 14. Documents de référence
 
 - [`backend/ms-utilisateur/README.md`](backend/ms-utilisateur/README.md)
 - [`docs/api/user-service.openapi.yaml`](docs/api/user-service.openapi.yaml)

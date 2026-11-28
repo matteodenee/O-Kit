@@ -71,6 +71,27 @@ Le script refuse d'écraser un compte existant et ne journalise jamais le mot de
 passe. Par défaut, Keycloak demande au vendeur de remplacer ce mot de passe à
 la première connexion.
 
+### Sur le cluster Kubernetes
+
+Le Keycloak du cluster a sa propre base : un compte créé en local **n'existe
+pas** sur `https://dams5-07.students.polytech.lange.xyz` (la connexion répond
+alors « Invalid username or password »). Avec `kubectl` configuré sur le
+cluster (kubeconfig `dams5-07.yaml`) :
+
+```bash
+SELLER_EMAIL='vendeur@example.test' \
+SELLER_TEMPORARY_PASSWORD='mot-de-passe-temporaire' \
+SELLER_FIRST_NAME='Camille' \
+SELLER_LAST_NAME='Martin' \
+./infra/keycloak/create-kubernetes-seller.sh
+```
+
+Le script s'exécute dans le pod Keycloak avec les identifiants admin du pod
+(`KC_BOOTSTRAP_ADMIN_*`) : aucun mot de passe admin n'est nécessaire sur le
+poste. Le mot de passe du vendeur est transmis par l'entrée standard. Les mêmes
+garanties s'appliquent : refus d'un compte existant, `SELLER` attribué
+directement, jamais `BUYER`, mot de passe temporaire par défaut.
+
 ## Client web
 
 Le client public `okit-seller-web` utilise :

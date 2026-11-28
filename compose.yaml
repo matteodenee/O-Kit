@@ -183,6 +183,11 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Define KEYCLOAK_ADMIN_PASSWORD in .env}
       KC_DB: dev-file
+      # Identifiants de la base H2 locale : ceux par défaut jusqu'à Keycloak 26.0.
+      # Les versions récentes ont changé ce défaut et ne relisent plus une base
+      # existante ("Wrong user name or password") sans ces deux lignes.
+      KC_DB_USERNAME: sa
+      KC_DB_PASSWORD: password
       # Issuer unique "http://localhost:8090/realms/okit" pour tous les jetons, y compris ceux
       # demandés depuis le réseau Docker (ms-commande -> http://keycloak:8080, client credentials).
       # Sans ça, l'issuer dépend de l'URL appelée et ms-stock refuse l'un ou l'autre type de jeton.

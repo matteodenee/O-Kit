@@ -1,0 +1,279 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks scan
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.21.2 \
+            detect --source /repo --no-git --redact --verbose
+
+  k8s-lint:
+    name: Kubernetes Kustomize Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Validate Kustomize manifests
+        run: |
+          kubectl kustomize k8s/services/ms-catalogue/ > /dev/null
+          kubectl kustomize k8s/services/ms-utilisateur/ > /dev/null
+          kubectl kustomize k8s/services/ms-commande/ > /dev/null
+          kubectl kustomize k8s/services/ms-paiement/ > /dev/null
+          kubectl kustomize k8s/services/ms-stock/ > /dev/null
+          kubectl kustomize k8s/services/backoffice/ > /dev/null
+          kubectl kustomize infra/kubernetes/gateway/ > /dev/null
+          kubectl kustomize infra/keycloak/ > /dev/null
+          kubectl kustomize infra/kubernetes/overlays/user-staging/ > /dev/null
+
+  changes:
+    name: Detect Changed Components
+    runs-on: ubuntu-latest
+    outputs:
+      ms-catalogue: ${{ steps.filter.outputs.ms-catalogue }}
+      ms-utilisateur: ${{ steps.filter.outputs.ms-utilisateur }}
+      ms-stock: ${{ steps.filter.outputs.ms-stock }}
+      ms-paiement: ${{ steps.filter.outputs.ms-paiement }}
+      api-gateway: ${{ steps.filter.outputs.api-gateway }}
+      keycloak-extension: ${{ steps.filter.outputs.keycloak-extension }}
+      seller-backoffice: ${{ steps.filter.outputs.seller-backoffice }}
+      mobile-client: ${{ steps.filter.outputs.mobile-client }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ms-catalogue:
+              - 'backend/ms-catalogue/**'
+            ms-utilisateur:
+              - 'backend/ms-utilisateur/**'
+            ms-stock:
+              - 'backend/ms-stock/**'
+            ms-paiement:
+              - 'backend/ms-paiement/**'
+            api-gateway:
+              - 'services/api-gateway/**'
+              - 'infra/kubernetes/gateway/**'
+            keycloak-extension:
+              - 'infra/keycloak/**'
+            seller-backoffice:
+              - 'apps/seller-backoffice/**'
+            mobile-client:
+              - 'apps/mobile-client/**'
+
+  test-ms-catalogue:
+    name: Test ms-catalogue
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.ms-catalogue == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/ms-catalogue/pom.xml
+
+      - name: Run unit tests
+        run: cd backend/ms-catalogue && chmod +x mvnw && ./mvnw --batch-mode --no-transfer-progress clean test
+
+  test-ms-utilisateur:
+    name: Test ms-utilisateur
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.ms-utilisateur == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/ms-utilisateur/pom.xml
+
+      - name: Run tests and verification
+        run: cd backend/ms-utilisateur && mvn --batch-mode --no-transfer-progress clean verify
+
+  test-ms-stock:
+    name: Test ms-stock
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.ms-stock == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/ms-stock/pom.xml
+
+      - name: Run tests and verification
+        run: cd backend/ms-stock && mvn --batch-mode --no-transfer-progress clean verify
+
+  test-ms-paiement:
+    name: Test ms-paiement
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.ms-paiement == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/ms-paiement/pom.xml
+
+      - name: Run tests and verification
+        run: cd backend/ms-paiement && mvn --batch-mode --no-transfer-progress clean verify
+
+  test-api-gateway:
+    name: Test api-gateway
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.api-gateway == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/api-gateway/pom.xml
+
+      - name: Run tests and verification
+        run: cd services/api-gateway && mvn --batch-mode --no-transfer-progress clean verify
+
+  test-keycloak-extension:
+    name: Test keycloak-extension
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.keycloak-extension == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: infra/keycloak/extensions/direct-realm-roles/pom.xml
+
+      - name: Run tests and verification
+        run: cd infra/keycloak/extensions/direct-realm-roles && mvn --batch-mode --no-transfer-progress clean verify
+
+  test-seller-backoffice:
+    name: Test seller-backoffice
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.seller-backoffice == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/seller-backoffice/package-lock.json
+
+      - name: Install, test, and build
+        run: cd apps/seller-backoffice && npm ci && npm test && npm run build
+
+  test-mobile-client:
+    name: Test mobile-client
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.mobile-client == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/mobile-client/package-lock.json
+
+      - name: Install, test, and typecheck
+        run: cd apps/mobile-client && npm ci && npm test && npm run typecheck

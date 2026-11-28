@@ -8,11 +8,11 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 3
+  # Recreate et non RollingUpdate : une nouvelle version de Keycloak migre le
+  # schéma de sa base au démarrage, et deux versions ne doivent jamais tourner
+  # en même temps sur la même base. Coût : ~1 min sans connexion par mise à jour.
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: keycloak

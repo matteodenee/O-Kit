@@ -4,7 +4,7 @@
 
 Le socle `infra/keycloak` déploie :
 
-- Keycloak 26.0.5 en mode serveur ;
+- Keycloak 26.8.2 en mode serveur (stratégie `Recreate`, voir plus bas) ;
 - PostgreSQL comme stockage dédié et persistant ;
 - le realm `okit` depuis la configuration versionnée ;
 - le profil utilisateur Keycloak qui réserve le prénom et le nom aux usages
@@ -81,3 +81,25 @@ doit jamais être utilisée comme mécanisme normal de mise à jour.
 
 Avec le service utilisateur et sa base, les demandes restent sous le quota
 actuel de 4 CPU et 8 Gio de mémoire demandée du namespace.
+
+## Montée de version de Keycloak
+
+Au premier démarrage d'une nouvelle version, Keycloak migre le schéma de sa
+base PostgreSQL ; un retour à la version précédente sur cette base n'est pas
+possible. Le Deployment utilise donc la stratégie `Recreate` (et non
+`RollingUpdate`) : l'ancien pod s'arrête avant que le nouveau démarre, pour
+qu'aucune ancienne version ne tourne sur une base en cours de migration. Une
+mise à jour de Keycloak coupe ainsi la connexion pendant environ une minute.
+
+Avant de déployer une nouvelle version, sauvegarder la base :
+
+```bash
+kubectl exec statefulset/keycloak-postgres -- pg_dump -U keycloak -Fc keycloak > keycloak-$(date +%F).dump
+```
+
+Le passage de 26.0.5 à 26.8.2 (2026-11-28) a été validé sur un banc isolé
+reproduisant le déploiement (PostgreSQL 18.6, `start --optimized
+--import-realm`, `reconcile-kubernetes-realm.sh`) : base créée en 26.0.5 avec
+un vendeur, migrée en 26.8.2, puis connexion réelle Authorization Code + PKCE
+sur `okit-seller-web`, thème `okit-seller` et claim `okit_direct_realm_roles`
+vérifiés avant et après migration.

@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    password: test            # neutralise le placeholder obligatoire ; la vraie URL vient du conteneur
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:0/test-issuer   # JWT simulés via jwt() : jamais appelé
+
+okit:
+  paiement:
+    psp:
+      mode: fake                        # pas d'appel réseau à Stripe (création d'intention / remboursement)
+      publishable-key: pk_test_fake     # renvoyée par /intents
+      webhook-secret: whsec_test_secret # sert à signer/vérifier les webhooks dans les tests
+
+# Messagerie OFF par défaut (tests REST sans broker) ; le test événementiel
+# l'active via @SpringBootTest(properties = "paiement.messaging.enabled=true").
+paiement:
+  messaging:
+    enabled: false

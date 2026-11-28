@@ -4,7 +4,7 @@
 
 Le socle `infra/keycloak` déploie :
 
-- Keycloak 26.0.5 en mode serveur ;
+- Keycloak 26.8.2 en mode serveur (stratégie `Recreate`, voir plus bas) ;
 - PostgreSQL comme stockage dédié et persistant ;
 - le realm `okit` depuis la configuration versionnée ;
 - le profil utilisateur Keycloak qui réserve le prénom et le nom aux usages
@@ -44,24 +44,27 @@ Le Secret `keycloak-secrets` doit fournir :
 
 - `database-password` ;
 - `bootstrap-admin-username` ;
-- `bootstrap-admin-password`.
+- `bootstrap-admin-password` ;
+- `ms-commande-client-secret`.
 
 Aucune valeur réelle n'est conservée dans Git. Le compte bootstrap sert
 uniquement à la première administration ; son mot de passe doit être fort et
 conservé dans le gestionnaire de secrets retenu par l'équipe.
 
-Le reset de mot de passe utilise Mailpit uniquement en développement local.
-Avant sa recette sur Kubernetes, l'équipe de déploiement doit sélectionner un
-fournisseur SMTP et injecter son hôte, son port, l'expéditeur et ses éventuels
-identifiants dans la configuration Keycloak via Secret. Aucun identifiant SMTP
-ne doit être ajouté au realm JSON versionné.
+Le reset de mot de passe est désactivé sur Kubernetes tant qu'aucun SMTP de
+production n'est disponible. Le realm versionné ne contient plus la
+configuration Mailpit locale. Sa réactivation nécessitera un fournisseur SMTP
+et des identifiants injectés via Secret ; aucun identifiant SMTP ne doit être
+ajouté au realm JSON versionné.
 
 ## Persistance et import du realm
 
 PostgreSQL demande un volume de 2 Gio. Le realm est importé au démarrage
 uniquement s'il n'existe pas encore dans la base. Modifier
 `infra/keycloak/import/okit-realm.json` ne migre donc pas automatiquement un
-realm existant.
+realm existant. Après chaque rollout, le script embarqué
+`/opt/keycloak/bin/reconcile-kubernetes-realm.sh` synchronise de manière
+idempotente les paramètres, rôles, clients, scopes et mappers attendus.
 
 Le PVC utilise la classe `nfs-tower` observée sur le namespace. Il est distinct
 du PVC historique `pgdata-pvc`, qui ne doit pas être modifié ou supprimé.
@@ -73,8 +76,30 @@ doit jamais être utilisée comme mécanisme normal de mise à jour.
 
 | Composant | CPU demandé | Mémoire demandée | CPU maximum | Mémoire maximum |
 | --- | ---: | ---: | ---: | ---: |
-| Keycloak | 300m | 512Mi | 1000m | 1Gi |
+| Keycloak | 300m | 768Mi | 1000m | 1536Mi |
 | PostgreSQL Keycloak | 100m | 256Mi | 500m | 512Mi |
 
-Avec le service utilisateur et sa base, les demandes restent sous le quota de
-2 CPU et 4 Gio du namespace.
+Avec le service utilisateur et sa base, les demandes restent sous le quota
+actuel de 4 CPU et 8 Gio de mémoire demandée du namespace.
+
+## Montée de version de Keycloak
+
+Au premier démarrage d'une nouvelle version, Keycloak migre le schéma de sa
+base PostgreSQL ; un retour à la version précédente sur cette base n'est pas
+possible. Le Deployment utilise donc la stratégie `Recreate` (et non
+`RollingUpdate`) : l'ancien pod s'arrête avant que le nouveau démarre, pour
+qu'aucune ancienne version ne tourne sur une base en cours de migration. Une
+mise à jour de Keycloak coupe ainsi la connexion pendant environ une minute.
+
+Avant de déployer une nouvelle version, sauvegarder la base :
+
+```bash
+kubectl exec statefulset/keycloak-postgres -- pg_dump -U keycloak -Fc keycloak > keycloak-$(date +%F).dump
+```
+
+Le passage de 26.0.5 à 26.8.2 (2026-11-28) a été validé sur un banc isolé
+reproduisant le déploiement (PostgreSQL 18.6, `start --optimized
+--import-realm`, `reconcile-kubernetes-realm.sh`) : base créée en 26.0.5 avec
+un vendeur, migrée en 26.8.2, puis connexion réelle Authorization Code + PKCE
+sur `okit-seller-web`, thème `okit-seller` et claim `okit_direct_realm_roles`
+vérifiés avant et après migration.

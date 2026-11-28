@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backoffice
+  labels:
+    app.kubernetes.io/name: backoffice
+    app.kubernetes.io/instance: okit
+    app.kubernetes.io/part-of: okit
+    app.kubernetes.io/component: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: backoffice
+    app.kubernetes.io/instance: okit
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

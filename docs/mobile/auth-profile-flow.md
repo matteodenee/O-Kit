@@ -75,8 +75,9 @@ table `user_profiles`.
   Android/iOS et dans le sélecteur de date du navigateur sur le web ;
 - le client convertit la date choisie au format ISO `AAAA-MM-JJ` attendu par
   l'API, sans demander à l'utilisateur de saisir ce format ;
-- l'enregistrement appelle `PUT /api/v1/users/me` puis affiche les données
-  retournées par le service ;
+- l'enregistrement appelle `PUT /api/v1/users/me` puis, en cas de succès,
+  remplace la page de profil par `/catalogue` afin de poursuivre directement
+  le parcours acheteur ;
 - une réponse `401` déclenche un seul renouvellement suivi d'une seule nouvelle
   tentative ; un second `401` ou un refresh refusé invalide la session locale
   et demande une reconnexion ;

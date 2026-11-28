@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { annulerCommande, annulerLigne, Commande, getCommande } from '../../api/commande';
 import { useAuth } from '../../auth/AuthProvider';
@@ -19,7 +19,11 @@ import {
 type Confirmation = { type: 'commande' } | { type: 'ligne'; idLigne: number } | null;
 
 export default function CommandeDetailScreen() {
-  const { id, confirmee } = useLocalSearchParams<{ id: string; confirmee?: string }>();
+  const { id, confirmee, paiement } = useLocalSearchParams<{
+    id: string;
+    confirmee?: string;
+    paiement?: string;
+  }>();
   const idCommande = Number(id);
   const { accessToken, authenticatedFetch, isReady } = useAuth();
 
@@ -27,6 +31,8 @@ export default function CommandeDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
+  // Bandeau « commande confirmée » (?confirmee=1). Le retour de paiement (?paiement=envoye)
+  // est géré à part, en toast éphémère en bas d'écran (voir ToastPaiement plus bas).
   const [message, setMessage] = useState<string | null>(
     confirmee === '1' ? 'Merci ! Ta commande est confirmée.' : null
   );
@@ -79,12 +85,21 @@ export default function CommandeDetailScreen() {
     setError(null);
     setMessage(null);
     try {
+      const etaitPayee = commande.statut !== 'EN_ATTENTE_PAIEMENT';
       if (confirmation.type === 'commande') {
         setCommande(await annulerCommande(authenticatedFetch, commande.idCommande));
-        setMessage('Ta commande est annulée. Le remboursement est en cours.');
+        setMessage(
+          etaitPayee
+            ? 'Ta commande est annulée. Le remboursement est en cours.'
+            : 'Ta commande est abandonnée. Aucun montant n’a été débité.',
+        );
       } else {
         setCommande(await annulerLigne(authenticatedFetch, commande.idCommande, confirmation.idLigne));
-        setMessage('L’article est annulé. Le remboursement est en cours.');
+        setMessage(
+          etaitPayee
+            ? 'L’article est annulé. Le remboursement est en cours.'
+            : 'L’article est retiré. Aucun montant n’a été débité.',
+        );
       }
       setConfirmation(null);
     } catch (cancelError) {
@@ -95,6 +110,8 @@ export default function CommandeDetailScreen() {
   }
 
   const annulable = commande ? estAnnulable(commande.statut) : false;
+  // Avant paiement, l'annulation est un simple abandon : rien n'a été débité, donc rien à rembourser.
+  const payee = commande ? commande.statut !== 'EN_ATTENTE_PAIEMENT' : false;
   const nbLignesActives = commande?.lignes.filter((l) => l.statut === 'ACTIVE').length ?? 0;
 
   const boiteConfirmation = (texte: string) => (
@@ -117,10 +134,11 @@ export default function CommandeDetailScreen() {
   );
 
   return (
-    <ScrollView
-      contentContainerStyle={ui.page}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void actualiser()} />}
-    >
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={ui.page}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void actualiser()} />}
+      >
       <View style={ui.container}>
         <View style={ui.header}>
           <View style={ui.headerCopy}>
@@ -160,7 +178,7 @@ export default function CommandeDetailScreen() {
               <View style={ui.row}>
                 <Text style={ui.sectionTitle}>Suivi</Text>
                 <Text style={[ui.badge, styleStatut(commande.statut)]}>
-                  {libelleStatut[commande.statut].toUpperCase()}
+                  {(libelleStatut[commande.statut] ?? commande.statut).toUpperCase()}
                 </Text>
               </View>
               {commande.codeSuiviTransporteur ? (
@@ -191,7 +209,13 @@ export default function CommandeDetailScreen() {
                         <Text style={ui.dangerText}>Annuler cet article</Text>
                       </Pressable>
                     ) : null}
-                    {enConfirmation ? boiteConfirmation('Annuler cet article ? Il te sera remboursé.') : null}
+                    {enConfirmation
+                      ? boiteConfirmation(
+                          payee
+                            ? 'Annuler cet article ? Il te sera remboursé.'
+                            : 'Retirer cet article ? La commande n’étant pas payée, rien ne sera débité.',
+                        )
+                      : null}
                   </LigneArticle>
                 );
               })}
@@ -209,18 +233,68 @@ export default function CommandeDetailScreen() {
               </Pressable>
             ) : null}
             {confirmation?.type === 'commande'
-              ? boiteConfirmation('Annuler toute la commande ? Tu seras intégralement remboursé.')
+              ? boiteConfirmation(
+                  payee
+                    ? 'Annuler toute la commande ? Tu seras intégralement remboursé.'
+                    : 'Abandonner cette commande ? Elle n’est pas payée, rien ne sera débité.',
+                )
               : null}
           </View>
         ) : null}
       </View>
-    </ScrollView>
+      </ScrollView>
+      {/* Retour de paiement : toast en bas qui s'efface tout seul après quelques secondes. */}
+      {paiement === 'envoye' ? (
+        <ToastPaiement texte=" ✓ Paiement accepté : Veuillez patienter, votre commande est en cours de confirmation." />
+      ) : null}
+    </View>
+  );
+}
+
+/** Petit toast en bas de l'écran : fondu d'apparition, puis disparition automatique. */
+function ToastPaiement({ texte }: { texte: string }) {
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    Animated.timing(opacity, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+    const timer = setTimeout(() => {
+      Animated.timing(opacity, { toValue: 0, duration: 400, useNativeDriver: true }).start(
+        ({ finished }) => finished && setVisible(false),
+      );
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [opacity]);
+
+  if (!visible) return null;
+  return (
+    <Animated.View pointerEvents="none" style={[styles.toast, { opacity }]}>
+      <Text style={styles.toastText}>{texte}</Text>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   layout: { gap: 16 },
   suivi: { gap: 8 },
   lignes: { gap: 14 },
   ligneAction: { marginTop: 14 },
+  toast: {
+    position: 'absolute',
+    bottom: 28,
+    alignSelf: 'center',
+    width: '92%',
+    maxWidth: 460,
+    backgroundColor: couleurs.encre,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  toastText: { color: '#fff', fontSize: 13, fontWeight: '700', lineHeight: 19, textAlign: 'center' },
 });

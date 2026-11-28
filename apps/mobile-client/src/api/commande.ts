@@ -8,6 +8,7 @@ export const QUANTITE_MAX = 10;
 
 export type StatutCommande =
   | 'PANIER'
+  | 'EN_ATTENTE_PAIEMENT'
   | 'CONFIRMEE'
   | 'EN_PREPARATION'
   | 'EXPEDIEE'

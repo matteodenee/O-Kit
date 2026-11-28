@@ -93,13 +93,13 @@ relancer l'export. Détails et dépannage : `data-pipeline/README.md` §5.2 et
 docker compose up -d --build recommandation-service
 ```
 
-Le conteneur `okit-ms-recommandation` écoute sur `127.0.0.1:8086`.
+Le conteneur `okit-ms-recommandation` écoute sur `127.0.0.1:8087`.
 
 ### 5. Vérifier
 
 ```bash
-curl -s http://localhost:8086/actuator/health/readiness
-curl -s 'http://localhost:8086/api/v1/recommendations?productId=1&limit=3'
+curl -s http://localhost:8087/actuator/health/readiness
+curl -s 'http://localhost:8087/api/v1/recommendations?productId=1&limit=3'
 ```
 
 Réponse attendue (les identifiants dépendent du catalogue local) :
@@ -223,7 +223,7 @@ pour atteindre la limite demandée.
 
 | Variable | Défaut | Description |
 | :--- | :--- | :--- |
-| `SERVER_PORT` | `8086` | port HTTP |
+| `SERVER_PORT` | `8086` | port HTTP (`8087` dans `compose.yaml`, le 8086 local étant pris par ms-paiement) |
 | `RECO_DB_URL` | `jdbc:postgresql://localhost:5432/okit_reco` | base de recommandations |
 | `RECO_DB_USERNAME` | `okit_reco_ro` | rôle lecture seule |
 | `RECO_DB_PASSWORD` | **aucun** | obligatoire, jamais versionné |
@@ -249,8 +249,8 @@ Le pool est ouvert en lecture seule (`read-only: true`).
 | `Define RECO_DB_PASSWORD in .env` au démarrage | variable absente | refaire l'étape 1 |
 | readiness `DOWN`, logs `password authentication failed` | mot de passe du `.env` différent de celui du rôle | relancer l'étape 2, puis `docker compose restart recommandation-service` |
 | `200` avec `recommendations: []` | tables vides | refaire l'étape 3 |
-| `401` via la gateway | requête sans JWT | se connecter dans le front ; le service direct sur `8086` n'exige rien |
-| port `8086` déjà utilisé | autre instance locale | `docker compose stop recommandation-service` et arrêter le jar éventuel |
+| `401` via la gateway | requête sans JWT | se connecter dans le front ; le service direct sur `8087` n'exige rien |
+| port `8087` déjà utilisé | autre instance locale | `docker compose stop recommandation-service` et arrêter le jar éventuel |
 
 Vérifier le contenu des tables avec le rôle en lecture seule, sans afficher le
 mot de passe :

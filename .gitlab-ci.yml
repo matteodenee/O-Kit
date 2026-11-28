@@ -1,9 +1,9 @@
 stages:
   - validate
   - test
-  - build   # build et push des images Docker vers le registry GitLab
-  - scan    # reserve pour trivy
-  - deploy  # deploiement sur le cluster Polytech
+  - build
+  - scan
+  - deploy
 
 k8s-lint:
   stage: validate
@@ -14,8 +14,10 @@ k8s-lint:
     - kubectl kustomize k8s/services/ms-catalogue/
     - kubectl kustomize k8s/services/ms-utilisateur/
     - kubectl kustomize k8s/services/ms-commande/
+    - kubectl kustomize k8s/services/ms-paiement/
     - kubectl kustomize k8s/services/ms-stock/
     - kubectl kustomize k8s/services/ms-recommandation/
+    - kubectl kustomize k8s/services/backoffice/
     - kubectl kustomize infra/kubernetes/gateway/
     - kubectl kustomize infra/keycloak/
     - kubectl kustomize infra/kubernetes/overlays/user-staging/
@@ -118,6 +120,80 @@ test:ms-utilisateur:
         - backend/ms-utilisateur/**/*
         - .gitlab-ci.yml
 
+test:ms-paiement:
+  stage: test
+  image: maven:3.9.11-eclipse-temurin-21-alpine
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd backend/ms-paiement
+    - mvn --batch-mode --no-transfer-progress clean verify
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - backend/ms-paiement/target/surefire-reports/TEST-*.xml
+    paths:
+      - backend/ms-paiement/target/surefire-reports/
+    expire_in: 1 week
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - backend/ms-paiement/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-paiement/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - backend/ms-paiement/**/*
+        - .gitlab-ci.yml
+
+test:api-gateway:
+  stage: test
+  image: maven:3.9.11-eclipse-temurin-21-alpine
+  script:
+    - cd services/api-gateway
+    - mvn --batch-mode --no-transfer-progress clean verify
+  artifacts:
+    when: always
+    reports:
+      junit: services/api-gateway/target/surefire-reports/TEST-*.xml
+    expire_in: 1 week
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/api-gateway/**/*
+        - infra/kubernetes/gateway/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - services/api-gateway/**/*
+        - infra/kubernetes/gateway/**/*
+        - .gitlab-ci.yml
+
+test:keycloak-extension:
+  stage: test
+  image: maven:3.9.11-eclipse-temurin-21-alpine
+  script:
+    - cd infra/keycloak/extensions/direct-realm-roles
+    - mvn --batch-mode --no-transfer-progress clean verify
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - infra/keycloak/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - infra/keycloak/**/*
+        - .gitlab-ci.yml
+
 test:ms-stock:
   stage: test
   image: maven:3.9.11-eclipse-temurin-21-alpine
@@ -182,6 +258,42 @@ test:ms-recommandation:
         - backend/ms-recommandation/**/*
         - .gitlab-ci.yml
 
+.build-user-stack-image:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA" "$BUILD_CONTEXT"
+    - docker push "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+build:user-service:
+  extends: .build-user-stack-image
+  variables:
+    IMAGE_NAME: user-service
+    BUILD_CONTEXT: backend/ms-utilisateur
+
+build:keycloak:
+  extends: .build-user-stack-image
+  variables:
+    IMAGE_NAME: keycloak
+    BUILD_CONTEXT: infra/keycloak
+
+build:api-gateway:
+  extends: .build-user-stack-image
+  variables:
+    IMAGE_NAME: api-gateway
+    BUILD_CONTEXT: services/api-gateway
+
 build:ms-stock:
   stage: build
   image: docker:27.3.1
@@ -228,6 +340,162 @@ build:ms-recommandation:
         - k8s/services/ms-recommandation/**/*
         - .gitlab-ci.yml
 
+build:ms-paiement:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/ms-paiement
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-paiement
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-paiement/**/*
+        - k8s/services/ms-paiement/**/*
+        - .gitlab-ci.yml
+
+build:ms-catalogue:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/ms-catalogue
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-catalogue
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-catalogue/**/*
+        - k8s/services/ms-catalogue/**/*
+        - .gitlab-ci.yml
+
+build:backoffice:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/backoffice
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" apps/seller-backoffice
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - apps/seller-backoffice/**/*
+        - k8s/services/backoffice/**/*
+        - .gitlab-ci.yml
+
+.scan-user-stack-image:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.58.1
+    entrypoint: [""]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    # Bases Trivy (failles + Java) conservées entre les jobs au lieu d'être
+    # retéléchargées à chaque scan
+    TRIVY_CACHE_DIR: .trivycache/
+  cache:
+    key: trivy-db
+    paths:
+      - .trivycache/
+  script:
+    - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+scan:user-service:
+  extends: .scan-user-stack-image
+  needs: ["build:user-service"]
+  variables:
+    IMAGE_NAME: user-service
+
+scan:keycloak:
+  extends: .scan-user-stack-image
+  needs: ["build:keycloak"]
+  variables:
+    IMAGE_NAME: keycloak
+
+scan:api-gateway:
+  extends: .scan-user-stack-image
+  needs: ["build:api-gateway"]
+  variables:
+    IMAGE_NAME: api-gateway
+
+scan:ms-catalogue:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.58.1
+    entrypoint: [""]
+  needs: ["build:ms-catalogue"]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    # Bases Trivy (failles + Java) conservées entre les jobs au lieu d'être
+    # retéléchargées à chaque scan
+    TRIVY_CACHE_DIR: .trivycache/
+  cache:
+    key: trivy-db
+    paths:
+      - .trivycache/
+  script:
+    - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/ms-catalogue:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-catalogue/**/*
+        - k8s/services/ms-catalogue/**/*
+        - .gitlab-ci.yml
+
+deploy:user-stack:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs:
+    - scan:user-service
+    - scan:keycloak
+    - scan:api-gateway
+  before_script:
+    - mkdir -p ~/.kube
+    - echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+  script:
+    - infra/kubernetes/scripts/deploy-user-stack.sh "$CI_COMMIT_SHORT_SHA"
+  environment:
+    name: polytech-dams5-07
+    url: https://dams5-07.students.polytech.lange.xyz
+  when: manual
+  allow_failure: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
 deploy:ms-stock:
   stage: deploy
   image:
@@ -261,6 +529,111 @@ deploy:ms-stock:
       changes:
         - backend/ms-stock/**/*
         - k8s/services/ms-stock/**/*
+        - .gitlab-ci.yml
+
+deploy:ms-paiement:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs:
+    - build:ms-paiement
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecte que dans le workspace du job, jamais commite
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-paiement/kustomization.yaml'
+    - kubectl kustomize k8s/services/ms-paiement/ > /tmp/ms-paiement.yaml
+    - kubectl apply --dry-run=server -f /tmp/ms-paiement.yaml
+    - kubectl apply -f /tmp/ms-paiement.yaml
+    - kubectl rollout status deploy/ms-paiement --timeout=5m
+  environment:
+    name: polytech-dams5-07
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-paiement/**/*
+        - k8s/services/ms-paiement/**/*
+        - .gitlab-ci.yml
+
+deploy:ms-catalogue:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs: ["scan:ms-catalogue"]
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecté que dans le workspace du job, jamais commité
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-catalogue/kustomization.yaml'
+    - kubectl kustomize k8s/services/ms-catalogue/ > /tmp/ms-catalogue.yaml
+    - kubectl apply --dry-run=server -f /tmp/ms-catalogue.yaml
+    - kubectl apply -f /tmp/ms-catalogue.yaml
+    - kubectl rollout status deploy/ms-catalogue --timeout=5m
+  environment:
+    name: polytech-dams5-07
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-catalogue/**/*
+        - k8s/services/ms-catalogue/**/*
+        - .gitlab-ci.yml
+
+deploy:backoffice:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs:
+    - build:backoffice
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecte que dans le workspace du job, jamais commite
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/backoffice/kustomization.yaml'
+    - kubectl kustomize k8s/services/backoffice/ > /tmp/backoffice.yaml
+    - kubectl apply --dry-run=server -f /tmp/backoffice.yaml
+    - kubectl apply -f /tmp/backoffice.yaml
+    - kubectl rollout status deploy/backoffice --timeout=5m
+  environment:
+    name: polytech-dams5-07
+    url: https://dams5-07.students.polytech.lange.xyz
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - apps/seller-backoffice/**/*
+        - k8s/services/backoffice/**/*
         - .gitlab-ci.yml
 
 deploy:ms-recommandation:

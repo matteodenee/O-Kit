@@ -1,23 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { getProduct, listAllProducts, type CatalogueRequest, type ProductDetail } from '../api/catalogue';
-import {
-    adjustStock, createStock, createStocksBulk, listMovements, listStocks, restock, setThreshold,
-    type MovementDto, type StockDto,
-} from '../api/stock';
+import { adjustStock, createStock, listStocks, type StockDto } from '../api/stock';
+import { Drawer } from '../ui/Drawer';
+import { IconShirt } from '../ui/icons';
 
-const STATUS_LABEL = {
-    OUT_OF_STOCK: 'Rupture',
-    LOW_STOCK: 'Stock bas',
-    IN_STOCK: 'En stock',
-} as const;
-
-const REASON_LABEL: Record<MovementDto['reason'], string> = {
-    INITIAL: 'Initialisation',
-    RESTOCK: 'Réapprovisionnement',
-    SELLER_ADJUSTMENT: 'Correction',
-    ORDER_PAID: 'Commande payée',
-    ORDER_CANCELLED: 'Commande annulée',
-};
+const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 
 type StockPrompt = {
     title: string;
@@ -48,7 +35,6 @@ function QuantityDialog({ prompt, onClose }: { prompt: StockPrompt; onClose: () 
             setError(`Saisis un nombre entier supérieur ou égal à ${prompt.min}.`);
             return;
         }
-
         setBusy(true);
         setError(null);
         try {
@@ -73,24 +59,12 @@ function QuantityDialog({ prompt, onClose }: { prompt: StockPrompt; onClose: () 
                 <h2 id="stock-dialog-title">{prompt.title}</h2>
                 <label className="modal-field">
                     <span>{prompt.label}</span>
-                    <input
-                        autoFocus
-                        inputMode="numeric"
-                        min={prompt.min}
-                        step={1}
-                        type="number"
-                        value={value}
-                        onChange={(event) => setValue(event.target.value)}
-                    />
+                    <input autoFocus inputMode="numeric" min={prompt.min} step={1} type="number" value={value} onChange={(event) => setValue(event.target.value)} />
                 </label>
                 {error && <p className="alert error" role="alert">{error}</p>}
                 <div className="modal-actions">
-                    <button type="button" className="secondary-action" disabled={busy} onClick={onClose}>
-                        Annuler
-                    </button>
-                    <button type="submit" className="primary-action" disabled={busy}>
-                        {busy ? 'En cours…' : prompt.confirmLabel}
-                    </button>
+                    <button type="button" className="secondary-action" disabled={busy} onClick={onClose}>Annuler</button>
+                    <button type="submit" className="primary-action" disabled={busy}>{busy ? 'En cours…' : prompt.confirmLabel}</button>
                 </div>
             </form>
         </div>
@@ -104,8 +78,10 @@ export default function StockManager({ request }: { request: CatalogueRequest })
     const [loading, setLoading] = useState(true);
     const [query, setQuery] = useState('');
     const [onlyAlerts, setOnlyAlerts] = useState(false);
-    const [history, setHistory] = useState<{ variantId: number; rows: MovementDto[] } | null>(null);
-    const [stockPrompt, setStockPrompt] = useState<StockPrompt | null>(null);
+    const [selected, setSelected] = useState<ProductDetail | null>(null);
+    const [draft, setDraft] = useState<Record<number, number>>({});
+    const [saving, setSaving] = useState(false);
+    const [reassort, setReassort] = useState(false);
 
     const load = useCallback(async () => {
         try {
@@ -126,94 +102,53 @@ export default function StockManager({ request }: { request: CatalogueRequest })
 
     useEffect(() => { void load(); }, [load]);
 
-    const refreshHistory = async (variantId: number) => {
-        if (history?.variantId === variantId) {
-            try { setHistory({ variantId, rows: await listMovements(request, variantId) }); } catch { /* ignoré */ }
-        }
+    const ouvrir = (p: ProductDetail) => {
+        const d: Record<number, number> = {};
+        p.variantes.forEach((v) => { const s = stocks.get(v.id); d[v.id] = s ? s.stock : 0; });
+        setDraft(d);
+        setSelected(p);
+        setError(null);
     };
 
-    const apply = async (variantId: number, action: () => Promise<StockDto>, failMsg: string) => {
+    const setQty = (variantId: number, val: number) => setDraft((d) => ({ ...d, [variantId]: Math.max(0, val) }));
+
+    const enregistrer = async () => {
+        if (!selected) return;
+        setSaving(true);
+        setError(null);
         try {
-            const updated = await action();
-            setStocks((m) => new Map(m).set(variantId, updated));
-            setError(null);
-            window.dispatchEvent(new Event('stock:changed'));
-            await refreshHistory(variantId);
-        } catch (e) {
-            const message = e instanceof Error ? e.message : failMsg;
-            setError(message);
-            throw new Error(message, { cause: e });
-        }
-    };
-
-    const initOne = (id: number) => setStockPrompt({
-        title: 'Initialiser le stock',
-        label: 'Quantité initiale',
-        defaultValue: '10',
-        min: 0,
-        confirmLabel: 'Initialiser',
-        run: (quantity) => apply(id, () => createStock(request, id, quantity), 'Échec de l’initialisation.'),
-    });
-
-    const add = (id: number) => setStockPrompt({
-        title: 'Ajouter du stock',
-        label: 'Quantité à ajouter',
-        defaultValue: '10',
-        min: 1,
-        confirmLabel: 'Ajouter',
-        run: (quantity) => apply(id, () => restock(request, id, quantity), 'Échec de l’ajout.'),
-    });
-
-    const correct = (id: number, current: number) => setStockPrompt({
-        title: 'Corriger le stock',
-        label: 'Stock réel après inventaire',
-        defaultValue: String(current),
-        min: 0,
-        confirmLabel: 'Corriger',
-        run: (quantity) => apply(id, () => adjustStock(request, id, quantity), 'Échec de la correction.'),
-    });
-
-    const editThreshold = (id: number, current: number) => setStockPrompt({
-        title: 'Modifier le seuil d’alerte',
-        label: 'Seuil d’alerte (stock bas sous cette valeur)',
-        defaultValue: String(current),
-        min: 0,
-        confirmLabel: 'Enregistrer',
-        run: (quantity) => apply(id, () => setThreshold(request, id, quantity), 'Échec de la mise à jour du seuil.'),
-    });
-
-    const initAll = (ids: number[]) => setStockPrompt({
-        title: 'Initialiser les tailles manquantes',
-        label: 'Quantité initiale pour chaque taille',
-        defaultValue: '10',
-        min: 0,
-        confirmLabel: 'Initialiser',
-        run: async (quantity) => {
-            try {
-                const created = await createStocksBulk(request, ids, quantity);
+            const updates: StockDto[] = [];
+            for (const v of selected.variantes) {
+                const cible = draft[v.id] ?? 0;
+                const s = stocks.get(v.id);
+                if (!s) {
+                    if (cible > 0) updates.push(await createStock(request, v.id, cible));
+                } else if (s.stock !== cible) {
+                    updates.push(await adjustStock(request, v.id, cible));
+                }
+            }
+            if (updates.length > 0) {
                 setStocks((m) => {
                     const next = new Map(m);
-                    created.forEach((s) => next.set(s.variantId, s));
+                    updates.forEach((s) => next.set(s.variantId, s));
                     return next;
                 });
-                setError(null);
                 window.dispatchEvent(new Event('stock:changed'));
-            } catch (e) {
-                const message = e instanceof Error ? e.message : 'Échec de l’initialisation.';
-                setError(message);
-                throw new Error(message, { cause: e });
             }
-        },
-    });
-
-    const toggleHistory = async (variantId: number) => {
-        if (history?.variantId === variantId) { setHistory(null); return; }
-        try {
-            setHistory({ variantId, rows: await listMovements(request, variantId) });
+            setSelected(null);
         } catch (e) {
-            setError(e instanceof Error ? e.message : 'Historique indisponible.');
+            setError(e instanceof Error ? e.message : 'Enregistrement impossible.');
+        } finally {
+            setSaving(false);
         }
     };
+
+    const appliquerReassort = (qty: number) =>
+        setDraft((d) => {
+            const next = { ...d };
+            selected?.variantes.forEach((v) => { next[v.id] = (next[v.id] ?? 0) + qty; });
+            return next;
+        });
 
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -231,123 +166,166 @@ export default function StockManager({ request }: { request: CatalogueRequest })
 
     if (loading) return <p aria-busy="true">Chargement du stock…</p>;
 
+    const totalGlobal = [...stocks.values()].reduce((n, s) => n + s.stock, 0);
+
     return (
         <section className="stock-page">
-            <header className="stock-header">
+            <div className="catalogue-header">
                 <div>
-                    <p className="eyebrow">STOCKS</p>
-                    <h1>Gestion du stock</h1>
+                    <h1>Maillots &amp; stocks</h1>
+                    <p>{products.length} référence{products.length > 1 ? 's' : ''} · {totalGlobal} pièce{totalGlobal > 1 ? 's' : ''} en stock</p>
                 </div>
                 <div className="stock-tools">
-                    <input
-                        type="search"
-                        placeholder="Rechercher un maillot…"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                    />
-                    <label className="stock-check">
+                    <div className="search sm">
+                        <IconShirt />
+                        <input type="search" placeholder="Nom du maillot…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    </div>
+                    <label className="checkbox-label">
                         <input type="checkbox" checked={onlyAlerts} onChange={(e) => setOnlyAlerts(e.target.checked)} />
-                        Alertes seulement
+                        Stock faible seulement
                     </label>
                 </div>
-            </header>
+            </div>
 
             {error && <p className="alert error" role="alert">{error}</p>}
-            {visible.length === 0 && <p className="stock-empty">Aucun produit à afficher.</p>}
 
-            {visible.map((p) => {
-                const missing = p.variantes.filter((v) => !stocks.has(v.id));
-                const low = p.variantes.filter((v) => {
-                    const s = stocks.get(v.id);
-                    return s && s.status !== 'IN_STOCK';
-                }).length;
-                const total = p.variantes.reduce((sum, v) => sum + (stocks.get(v.id)?.stock ?? 0), 0);
-
-                return (
-                    <details key={p.id} className="stock-card">
-                        <summary>
-                            <span className="stock-title">{p.titre}</span>
-                            <span className="stock-badges">
-                <span className="badge-pill">{total} en stock</span>
-                                {low > 0 && <span className="badge-pill badge-warn">{low} alerte{low > 1 ? 's' : ''}</span>}
-                                {missing.length > 0 && <span className="badge-pill badge-muted">{missing.length} non initialisée{missing.length > 1 ? 's' : ''}</span>}
-              </span>
-                        </summary>
-
-                        {missing.length > 0 && (
-                            <div className="stock-bulk">
-                                <button type="button" className="btn-primary" onClick={() => initAll(missing.map((v) => v.id))}>
-                                    Initialiser toutes les tailles manquantes
-                                </button>
-                            </div>
-                        )}
-
-                        <table className="stock-table">
-                            <thead>
-                            <tr><th>Taille</th><th>Stock</th><th>Seuil</th><th>Statut</th><th aria-label="Actions" /></tr>
-                            </thead>
-                            <tbody>
-                            {p.variantes.map((v) => {
-                                const s = stocks.get(v.id);
-                                const open = history?.variantId === v.id;
+            <div className="card stock-card-wrap">
+                <div className="table-scroll">
+                    <table className="product-table">
+                        <thead>
+                            <tr>
+                                <th>Maillot</th>
+                                <th>Compétition</th>
+                                <th>Stock par taille</th>
+                                <th className="cell-num">Total</th>
+                                <th className="cell-num">Prix</th>
+                                <th>État</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visible.length === 0 ? (
+                                <tr><td colSpan={6}><div className="catalogue-state">Aucun maillot à afficher.</div></td></tr>
+                            ) : null}
+                            {visible.map((p) => {
+                                const low = p.variantes.filter((v) => {
+                                    const s = stocks.get(v.id);
+                                    return s && s.status !== 'IN_STOCK';
+                                }).length;
+                                const total = p.variantes.reduce((sum, v) => sum + (stocks.get(v.id)?.stock ?? 0), 0);
+                                const missing = p.variantes.filter((v) => !stocks.has(v.id)).length;
+                                const etat = low > 0 ? 'faible' : p.statut === 'ACTIF' ? 'vente' : 'brouillon';
+                                const etatLabel = etat === 'faible' ? 'Stock faible' : etat === 'vente' ? 'En vente' : 'Brouillon';
                                 return (
-                                    <Fragment key={v.id}>
-                                        <tr className={s && s.status !== 'IN_STOCK' ? 'row-alert' : undefined}>
-                                            <td className="cell-size">{v.taille}</td>
-                                            <td className="cell-num">{s ? s.stock : '—'}</td>
-                                            <td className="cell-num">{s ? s.threshold : '—'}</td>
-                                            <td>
-                                                {s
-                                                    ? <span className={`status status-${s.status}`}>{STATUS_LABEL[s.status]}</span>
-                                                    : <span className="status status-NONE">Non initialisée</span>}
-                                            </td>
-                                            <td className="cell-actions">
-                                                {s ? (
-                                                    <>
-                                                        <button type="button" className="btn-sm" onClick={() => add(v.id)}>+ Ajouter</button>
-                                                        <button type="button" className="btn-sm" onClick={() => correct(v.id, s.stock)}>Corriger</button>
-                                                        <button type="button" className="btn-sm" onClick={() => editThreshold(v.id, s.threshold)}>Seuil</button>
-                                                        <button type="button" className="btn-sm btn-ghost" onClick={() => toggleHistory(v.id)}>
-                                                            {open ? 'Masquer' : 'Historique'}
-                                                        </button>
-                                                    </>
-                                                ) : (
-                                                    <button type="button" className="btn-sm" onClick={() => initOne(v.id)}>Initialiser</button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                        {open && history && (
-                                            <tr className="row-history">
-                                                <td colSpan={5}>
-                                                    {history.rows.length === 0 ? 'Aucun mouvement.' : (
-                                                        <ul>
-                                                            {history.rows.map((m) => (
-                                                                <li key={m.id}>
-                                                                    <time>{new Date(m.createdAt).toLocaleString('fr-FR')}</time>
-                                                                    <span>{REASON_LABEL[m.reason]}{m.reference ? ` (${m.reference})` : ''}</span>
-                                                                    <strong className={m.change > 0 ? 'plus' : 'minus'}>
-                                                                        {m.change > 0 ? `+${m.change}` : m.change}
-                                                                    </strong>
-                                                                    <span>→ {m.stockAfter}</span>
-                                                                </li>
-                                                            ))}
-                                                        </ul>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </Fragment>
+                                    <tr key={p.id} className={selected?.id === p.id ? 'selected' : undefined} onClick={() => ouvrir(p)}>
+                                        <td>
+                                            <div className="product-cell">
+                                                <span className="product-thumb">
+                                                    {p.photoUrl ? <img className="product-thumb-img" src={p.photoUrl} alt="" /> : <IconShirt />}
+                                                </span>
+                                                <div>
+                                                    <strong>{p.titre}</strong>
+                                                    <small>#{p.id}{missing > 0 ? ` · ${missing} taille(s) à initialiser` : ''}</small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>{p.equipe?.nom ?? '—'}</td>
+                                        <td>
+                                            <span className="size-chips" aria-label="Stock par taille">
+                                                {p.variantes.map((v) => {
+                                                    const s = stocks.get(v.id);
+                                                    const e = !s ? 'none' : s.status === 'OUT_OF_STOCK' ? 'out' : s.status === 'LOW_STOCK' ? 'low' : 'ok';
+                                                    return (
+                                                        <span key={v.id} className={`size-chip ${e}`} title={`${v.taille} : ${s ? `${s.stock} en stock` : 'non initialisée'}`}>
+                                                            <small>{v.taille}</small>
+                                                            {s ? s.stock : '–'}
+                                                        </span>
+                                                    );
+                                                })}
+                                            </span>
+                                        </td>
+                                        <td className="cell-num">{total}</td>
+                                        <td className="cell-num">{euros.format(p.prixTTC)}</td>
+                                        <td><span className={`status-badge etat-${etat}`}>{etatLabel}</span></td>
+                                    </tr>
                                 );
                             })}
-                            </tbody>
-                        </table>
-                    </details>
-                );
-            })}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
-            {stockPrompt && (
-                <QuantityDialog prompt={stockPrompt} onClose={() => setStockPrompt(null)} />
-            )}
+            {selected ? (
+                <Drawer label={selected.titre} onClose={() => setSelected(null)}>
+                    <div className="drawer-head">
+                        <h2>{selected.titre}</h2>
+                        <button className="close-button" type="button" aria-label="Fermer" onClick={() => setSelected(null)}>×</button>
+                    </div>
+                    <p className="drawer-sub">
+                        {[selected.equipe?.nom, selected.saison?.nom ? `saison ${selected.saison.nom}` : null, `#${selected.id}`]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </p>
+
+                    <div className="jersey-hero">
+                        {selected.photoUrl ? <img src={selected.photoUrl} alt={selected.titre} /> : <IconShirt />}
+                    </div>
+
+                    <div className="stat-tiles">
+                        <div className="tile"><small>Prix</small><strong>{euros.format(selected.prixTTC)}</strong></div>
+                        <div className="tile"><small>En stock</small><strong>{selected.variantes.reduce((n, v) => n + (draft[v.id] ?? 0), 0)}</strong></div>
+                        <div className="tile"><small>Tailles</small><strong>{selected.variantes.length}</strong></div>
+                    </div>
+
+                    <div className="drawer-section">
+                        <h3>Stock par taille</h3>
+                        {selected.variantes.map((v) => {
+                            const s = stocks.get(v.id);
+                            const val = draft[v.id] ?? 0;
+                            const etat = !s
+                                ? { t: 'À initialiser', c: '' }
+                                : s.status === 'OUT_OF_STOCK'
+                                    ? { t: 'Rupture', c: 'out' }
+                                    : s.status === 'LOW_STOCK'
+                                        ? { t: 'Presque épuisé', c: 'low' }
+                                        : { t: 'Disponible', c: '' };
+                            return (
+                                <div className="size-edit" key={v.id}>
+                                    <span className="s-size">{v.taille}</span>
+                                    <span className={`s-state ${etat.c}`}>{etat.t}</span>
+                                    <span className="stepper">
+                                        <button type="button" aria-label={`Retirer une pièce taille ${v.taille}`} onClick={() => setQty(v.id, val - 1)}>−</button>
+                                        <span className="val">{val}</span>
+                                        <button type="button" aria-label={`Ajouter une pièce taille ${v.taille}`} onClick={() => setQty(v.id, val + 1)}>+</button>
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="drawer-actions">
+                        <button type="button" className="primary-action" disabled={saving} onClick={() => void enregistrer()}>
+                            {saving ? 'Enregistrement…' : 'Enregistrer'}
+                        </button>
+                        <button type="button" className="secondary-action" disabled={saving} onClick={() => setReassort(true)}>
+                            Réassort
+                        </button>
+                    </div>
+                </Drawer>
+            ) : null}
+
+            {reassort && selected ? (
+                <QuantityDialog
+                    prompt={{
+                        title: 'Réassort',
+                        label: 'Quantité à ajouter à chaque taille',
+                        defaultValue: '10',
+                        min: 1,
+                        confirmLabel: 'Ajouter',
+                        run: async (q) => { appliquerReassort(q); },
+                    }}
+                    onClose={() => setReassort(false)}
+                />
+            ) : null}
         </section>
     );
 }

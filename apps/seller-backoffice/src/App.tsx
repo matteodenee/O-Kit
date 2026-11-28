@@ -5,12 +5,31 @@ import { getUnreadCount } from './api/stock';
 import { applicationUrl, isExclusiveSeller, keycloak } from './auth/keycloak';
 import CatalogueManager from './catalogue/CatalogueManager';
 import CommandeManager from './commande/CommandeManager';
+import OverviewManager from './overview/OverviewManager';
 import PaiementManager from './paiement/PaiementManager';
+import StatistiquesManager from './statistiques/StatistiquesManager';
 import StockManager from './stock/StockManager';
 import NotificationBell from './stock/NotificationBell';
+import {
+  IconBoxes,
+  IconCard,
+  IconChart,
+  IconDashboard,
+  IconLock,
+  IconLogout,
+  IconMoon,
+  IconOrders,
+  IconPhone,
+  IconShield,
+  IconShirt,
+  IconSun,
+} from './ui/icons';
 import './styles.css';
 
 const apiUrl = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+
+type Section = 'overview' | 'catalogue' | 'stock' | 'commandes' | 'paiements' | 'statistiques';
+type Theme = 'light' | 'dark';
 
 type TokenIdentity = {
   email?: string;
@@ -34,6 +53,35 @@ const initialState: AuthenticationState = {
   loading: true,
 };
 
+const NAV: { groupe: string; items: { id: Section; libelle: string; icone: typeof IconDashboard; badge?: boolean }[] }[] = [
+  {
+    groupe: 'Boutique',
+    items: [
+      { id: 'overview', libelle: 'Vue d’ensemble', icone: IconDashboard },
+      { id: 'commandes', libelle: 'Commandes', icone: IconOrders },
+      { id: 'catalogue', libelle: 'Maillots', icone: IconShirt },
+      { id: 'stock', libelle: 'Stocks', icone: IconBoxes, badge: true },
+    ],
+  },
+  {
+    groupe: 'Croissance',
+    items: [{ id: 'statistiques', libelle: 'Statistiques', icone: IconChart }],
+  },
+  {
+    groupe: 'Finances',
+    items: [{ id: 'paiements', libelle: 'Paiements', icone: IconCard }],
+  },
+];
+
+const TITRES: Record<Section, string> = {
+  overview: 'Vue d’ensemble',
+  catalogue: 'Maillots',
+  stock: 'Stocks',
+  commandes: 'Commandes',
+  statistiques: 'Statistiques',
+  paiements: 'Paiements',
+};
+
 function currentAuthenticationState(): AuthenticationState {
   return {
     authenticated: Boolean(keycloak.authenticated),
@@ -44,10 +92,25 @@ function currentAuthenticationState(): AuthenticationState {
   };
 }
 
+function initiales(nom: string) {
+  return nom
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((mot) => mot.charAt(0).toUpperCase())
+    .join('') || 'OK';
+}
+
 export default function App() {
   const [authentication, setAuthentication] = useState<AuthenticationState>(initialState);
-  const [activeSection, setActiveSection] = useState<'overview' | 'catalogue' | 'stock' | 'commandes' | 'paiements'>('overview');
+  const [activeSection, setActiveSection] = useState<Section>('overview');
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('okit-theme') as Theme) ?? 'light');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('okit-theme', theme);
+  }, [theme]);
 
   const synchronizeAuthentication = useCallback(() => {
     setAuthentication(currentAuthenticationState());
@@ -67,33 +130,33 @@ export default function App() {
     let refreshTimer: number | undefined;
 
     keycloak
-        .init({
-          checkLoginIframe: false,
-          onLoad: 'check-sso',
-          pkceMethod: 'S256',
-        })
-        .then(() => {
-          if (!active) return;
-          synchronizeAuthentication();
-          refreshTimer = window.setInterval(async () => {
-            if (!keycloak.authenticated) return;
-            try {
-              const refreshed = await keycloak.updateToken(30);
-              if (refreshed && active) synchronizeAuthentication();
-            } catch {
-              if (active) expireSession();
-            }
-          }, 20_000);
-        })
-        .catch(() => {
-          if (active) {
-            setAuthentication({
-              ...initialState,
-              error: "Le service d'authentification est indisponible.",
-              loading: false,
-            });
+      .init({
+        checkLoginIframe: false,
+        onLoad: 'check-sso',
+        pkceMethod: 'S256',
+      })
+      .then(() => {
+        if (!active) return;
+        synchronizeAuthentication();
+        refreshTimer = window.setInterval(async () => {
+          if (!keycloak.authenticated) return;
+          try {
+            const refreshed = await keycloak.updateToken(30);
+            if (refreshed && active) synchronizeAuthentication();
+          } catch {
+            if (active) expireSession();
           }
-        });
+        }, 20_000);
+      })
+      .catch(() => {
+        if (active) {
+          setAuthentication({
+            ...initialState,
+            error: "Le service d'authentification est indisponible.",
+            loading: false,
+          });
+        }
+      });
 
     return () => {
       active = false;
@@ -102,48 +165,46 @@ export default function App() {
   }, [expireSession, synchronizeAuthentication]);
 
   const login = () =>
-      keycloak.login({ redirectUri: applicationUrl() }).catch(() => {
-        setAuthentication((current) => ({
-          ...current,
-          error: 'La connexion au backoffice a échoué.',
-        }));
-      });
+    keycloak.login({ redirectUri: applicationUrl() }).catch(() => {
+      setAuthentication((current) => ({
+        ...current,
+        error: 'La connexion au backoffice a échoué.',
+      }));
+    });
 
   const logout = () =>
-      keycloak.logout({ redirectUri: applicationUrl() }).catch(() => {
-        keycloak.clearToken();
-        setAuthentication({ ...initialState, loading: false });
-      });
+    keycloak.logout({ redirectUri: applicationUrl() }).catch(() => {
+      keycloak.clearToken();
+      setAuthentication({ ...initialState, loading: false });
+    });
 
-  const catalogueRequest = useCallback<CatalogueRequest>(async (path, init = {}) => {
-    try {
-      await keycloak.updateToken(30);
-    } catch {
-      expireSession();
-      throw new Error('La session vendeur a expiré. Reconnecte-toi.');
-    }
+  const catalogueRequest = useCallback<CatalogueRequest>(
+    async (path, init = {}) => {
+      try {
+        await keycloak.updateToken(30);
+      } catch {
+        expireSession();
+        throw new Error('La session vendeur a expiré. Reconnecte-toi.');
+      }
 
-    if (!keycloak.token || !isExclusiveSeller()) {
-      throw new Error('Le compte connecté ne possède pas l’autorisation vendeur requise.');
-    }
+      if (!keycloak.token || !isExclusiveSeller()) {
+        throw new Error('Le compte connecté ne possède pas l’autorisation vendeur requise.');
+      }
 
-    const headers = new Headers(init.headers);
-    headers.set('Authorization', `Bearer ${keycloak.token}`);
-    return fetch(`${apiUrl}${path}`, { ...init, headers });
-  }, [expireSession]);
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', `Bearer ${keycloak.token}`);
+      return fetch(`${apiUrl}${path}`, { ...init, headers });
+    },
+    [expireSession],
+  );
 
-  // 🔔 Polling des notifications (placé APRÈS la déclaration de catalogueRequest)
+  // Polling des notifications de stock (compteur du badge Stocks)
   useEffect(() => {
     if (!authentication.authorized) return;
 
-    getUnreadCount(catalogueRequest)
-        .then(setUnreadCount)
-        .catch(console.error);
-
+    getUnreadCount(catalogueRequest).then(setUnreadCount).catch(console.error);
     const interval = window.setInterval(() => {
-      getUnreadCount(catalogueRequest)
-          .then(setUnreadCount)
-          .catch(console.error);
+      getUnreadCount(catalogueRequest).then(setUnreadCount).catch(console.error);
     }, 30_000);
 
     return () => window.clearInterval(interval);
@@ -151,200 +212,153 @@ export default function App() {
 
   if (authentication.loading) {
     return (
-        <main className="centered-page" aria-busy="true">
-          <div className="loader" />
-          <p>Ouverture de l’espace vendeur…</p>
-        </main>
+      <main className="centered-page" aria-busy="true">
+        <div className="loader" />
+        <p>Ouverture de l’espace vendeur…</p>
+      </main>
     );
   }
 
   if (!authentication.authenticated) {
     return (
-        <main className="login-page">
-          <section className="brand-panel">
-            <div className="brand-mark">O’kit</div>
-            <p className="eyebrow">BACKOFFICE O’KIT</p>
-            <h1>Le vestiaire de l’équipe.</h1>
-            <p className="brand-copy">
-              Un espace distinct de l’application acheteur, réservé aux employés O’kit.
-            </p>
-            <div className="security-note">
-              <span>01</span>
-              <p>Compte créé et géré par un administrateur O’kit</p>
-            </div>
-            <div className="security-note">
-              <span>02</span>
-              <p>Connexion sécurisée par Keycloak et PKCE</p>
-            </div>
-          </section>
-
-          <section className="login-card" aria-labelledby="login-title">
-            <p className="eyebrow">ESPACE EMPLOYÉ</p>
-            <h2 id="login-title">Bienvenue au backoffice.</h2>
-            <p>
-              Connecte-toi avec le compte vendeur qui t’a été attribué. Il n’existe
-              aucune inscription publique pour cet espace.
-            </p>
-            {authentication.error && (
-                <p className="alert error" role="alert">{authentication.error}</p>
-            )}
-            <button className="primary-button" type="button" onClick={login}>
-              Se connecter avec Keycloak
-            </button>
-            <p className="fine-print">
-              Réservé aux comptes auxquels le rôle SELLER est attribué directement.
-            </p>
-          </section>
-        </main>
+      <main className="auth">
+        <div className="auth-word" aria-hidden="true">O’kit</div>
+        <div className="auth-card" aria-labelledby="login-title">
+          <span className="brand-logo lg">O’</span>
+          <p className="eyebrow">Espace vendeur</p>
+          <h1 id="login-title">Bienvenue sur O’kit</h1>
+          <p className="auth-sub">
+            Le backoffice réservé aux employés. Connectez-vous avec votre compte vendeur pour gérer les commandes, les
+            maillots, les stocks et les paiements.
+          </p>
+          {authentication.error && (
+            <p className="alert error" role="alert">{authentication.error}</p>
+          )}
+          <button className="primary-action auth-btn" type="button" onClick={login}>
+            <IconShield /> Se connecter avec Keycloak
+          </button>
+          <div className="auth-notes">
+            <span><IconLock /> Connexion chiffrée (PKCE)</span>
+            <span>Compte créé par un administrateur</span>
+          </div>
+          <p className="fine-print">Réservé aux comptes portant directement le rôle SELLER.</p>
+        </div>
+        <div className="auth-chips">
+          <span className="auth-chip"><IconOrders /> Commandes en temps réel</span>
+          <span className="auth-chip"><IconChart /> Ventes & statistiques</span>
+          <span className="auth-chip"><IconShield /> Accès sécurisé Keycloak</span>
+        </div>
+        <p className="auth-foot">O’kit · Espace vendeur</p>
+      </main>
     );
   }
 
   if (!authentication.authorized) {
     return (
-        <main className="centered-page">
-          <div className="denied-card">
-            <p className="eyebrow">ACCÈS REFUSÉ</p>
-            <h1>Ce compte n’est pas un compte vendeur.</h1>
-            <p>
-              Le backoffice est réservé aux employés portant directement le rôle
-              SELLER sans attribution directe de BUYER. Utilise l’application acheteur
-              avec un compte BUYER.
-            </p>
-            <button className="secondary-button" type="button" onClick={logout}>
-              Se déconnecter
-            </button>
-          </div>
-        </main>
+      <main className="auth">
+        <div className="auth-card">
+          <span className="brand-logo lg danger">!</span>
+          <p className="eyebrow">Accès refusé</p>
+          <h1>Ce compte n’est pas vendeur</h1>
+          <p className="auth-sub">
+            Le backoffice est réservé aux employés portant directement le rôle SELLER. Avec un compte BUYER, utilisez
+            l’application acheteur O’kit.
+          </p>
+          <button className="secondary-action auth-btn" type="button" onClick={logout}>
+            <IconLogout /> Se déconnecter
+          </button>
+        </div>
+        <p className="auth-foot">O’kit · Espace vendeur</p>
+      </main>
     );
   }
 
   const displayName =
-      authentication.identity?.name ??
-      authentication.identity?.preferred_username ??
-      'Employé O’kit';
+    authentication.identity?.name ?? authentication.identity?.preferred_username ?? 'Employé O’kit';
 
   return (
-      <div className="dashboard-shell">
-        <aside className="sidebar">
-          <NotificationBell request={catalogueRequest} />
-          <div className="wordmark">O’kit</div>
-          <nav aria-label="Navigation vendeur">
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-logo">O’</span>
+          <div>
+            <div className="brand-name">O’kit</div>
+            <div className="brand-sub">Espace vendeur</div>
+          </div>
+        </div>
+
+        <nav aria-label="Navigation vendeur">
+          {NAV.map((groupe) => (
+            <div key={groupe.groupe}>
+              <p className="nav-group">{groupe.groupe}</p>
+              {groupe.items.map(({ id, libelle, icone: Icone, badge }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={activeSection === id ? 'nav-item active' : 'nav-item'}
+                  onClick={() => setActiveSection(id)}
+                  aria-current={activeSection === id ? 'page' : undefined}
+                >
+                  <Icone />
+                  {libelle}
+                  {badge && unreadCount > 0 ? <span className="nav-badge">{unreadCount}</span> : null}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className="sidebar-foot">
+          <div className="sidebar-card">
+            <IconPhone />
+            <span>Vos clients commandent depuis l’application mobile O’kit.</span>
+          </div>
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <div className="topbar-title">{TITRES[activeSection]}</div>
+          <div className="topbar-right">
             <button
-                className={activeSection === 'overview' ? 'active' : undefined}
-                type="button"
-                onClick={() => setActiveSection('overview')}
+              className="icon-btn"
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
             >
-              Vue d’ensemble
+              {theme === 'dark' ? <IconSun /> : <IconMoon />}
             </button>
-            <button
-                className={activeSection === 'catalogue' ? 'active' : undefined}
-                type="button"
-                onClick={() => setActiveSection('catalogue')}
-            >
-              Catalogue
+            <NotificationBell request={catalogueRequest} />
+            <button className="icon-btn" type="button" onClick={logout} aria-label="Se déconnecter" title="Se déconnecter">
+              <IconLogout />
             </button>
-            <button
-                className={activeSection === 'stock' ? 'active' : undefined}
-                type="button"
-                onClick={() => setActiveSection('stock')}
-            >
-              Stock
-            </button>
-            <button
-                className={activeSection === 'commandes' ? 'active' : undefined}
-                type="button"
-                onClick={() => setActiveSection('commandes')}
-            >
-              Commandes
-            </button>
-            <button
-                className={activeSection === 'paiements' ? 'active' : undefined}
-                type="button"
-                onClick={() => setActiveSection('paiements')}
-            >
-              Paiements
-            </button>
-          </nav>
-          <button className="logout-button" type="button" onClick={logout}>
-            Déconnexion
-          </button>
-        </aside>
-        <main className="dashboard" id={activeSection}>
-          {activeSection === 'catalogue' ? (
-              <CatalogueManager request={catalogueRequest} />
+            <div className="user">
+              <span className="avatar">{initiales(displayName)}</span>
+              <div>
+                <div className="user-name">{displayName}</div>
+                <div className="user-role">Vendeur</div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="content" id={activeSection} aria-label={TITRES[activeSection]}>
+          {activeSection === 'overview' ? (
+            <OverviewManager request={catalogueRequest} onNavigate={setActiveSection} />
+          ) : activeSection === 'catalogue' ? (
+            <CatalogueManager request={catalogueRequest} />
           ) : activeSection === 'stock' ? (
-              <StockManager request={catalogueRequest} />
+            <StockManager request={catalogueRequest} />
           ) : activeSection === 'commandes' ? (
-              <CommandeManager request={catalogueRequest} />
-          ) : activeSection === 'paiements' ? (
-              <PaiementManager request={catalogueRequest} />
+            <CommandeManager request={catalogueRequest} />
+          ) : activeSection === 'statistiques' ? (
+            <StatistiquesManager request={catalogueRequest} />
           ) : (
-              <>
-                <header className="dashboard-header">
-                  <div>
-                    <p className="eyebrow">ESPACE VENDEUR</p>
-                    <h1>Bonjour, {displayName}.</h1>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div className="role-pill">SELLER</div>
-                  </div>
-                </header>
-
-                <section className="status-card">
-                  <div>
-                    <p className="eyebrow">AUTHENTIFICATION ACTIVE</p>
-                    <h2>Ton accès vendeur est opérationnel.</h2>
-                    <p>
-                      Keycloak a validé ton identité et ton rôle. Tu peux maintenant
-                      consulter et maintenir les produits du Catalogue.
-                    </p>
-                  </div>
-                  <div className="checkmark" aria-hidden="true">✓</div>
-                </section>
-
-                <section className="dashboard-grid">
-                  <article>
-                    <p className="eyebrow">IDENTITÉ KEYCLOAK</p>
-                    <h3>{displayName}</h3>
-                    <p>{authentication.identity?.email ?? 'E-mail non fourni'}</p>
-                    <small>Aucun profil vendeur n’est dupliqué dans PostgreSQL.</small>
-                  </article>
-                  <article className="catalogue-card">
-                    <p className="eyebrow">CATALOGUE</p>
-                    <h3>Gérer les produits</h3>
-                    <p>Consulte, modifie, active ou désactive les produits O’kit.</p>
-                    <button className="inline-link" type="button" onClick={() => setActiveSection('catalogue')}>
-                      Ouvrir le Catalogue →
-                    </button>
-                  </article>
-                  <article className="catalogue-card">
-                    <p className="eyebrow">STOCKS</p>
-                    <h3>Gérer les stocks</h3>
-                    <p>Consulte et ajuste les niveaux de stock des variantes.</p>
-                    <button className="inline-link" type="button" onClick={() => setActiveSection('stock')}>
-                      Ouvrir les Stocks →
-                    </button>
-                  </article>
-                  <article className="catalogue-card">
-                    <p className="eyebrow">COMMANDES</p>
-                    <h3>Traiter les commandes</h3>
-                    <p>Accepte, prépare, expédie ou annule les commandes des acheteurs.</p>
-                    <button className="inline-link" type="button" onClick={() => setActiveSection('commandes')}>
-                      Ouvrir les Commandes →
-                    </button>
-                  </article>
-                  <article className="catalogue-card">
-                    <p className="eyebrow">PAIEMENTS</p>
-                    <h3>Suivre les paiements</h3>
-                    <p>Consulte les règlements Stripe et déclenche des remboursements.</p>
-                    <button className="inline-link" type="button" onClick={() => setActiveSection('paiements')}>
-                      Ouvrir les Paiements →
-                    </button>
-                  </article>
-                </section>
-              </>
+            <PaiementManager request={catalogueRequest} />
           )}
         </main>
       </div>
+    </div>
   );
 }

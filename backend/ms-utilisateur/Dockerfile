@@ -1,9 +1,10 @@
 FROM maven:3.9.11-eclipse-temurin-21-alpine AS build
 WORKDIR /workspace
 COPY pom.xml ./
-RUN mvn --batch-mode dependency:go-offline
+RUN mvn --batch-mode --no-transfer-progress dependency:go-offline
 COPY src ./src
-RUN mvn --batch-mode verify -DskipITs
+# Tests exécutés par le job CI test:ms-utilisateur, pas à chaque build d'image
+RUN mvn --batch-mode --no-transfer-progress package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S -g 10001 spring && adduser -S -u 10001 -G spring spring

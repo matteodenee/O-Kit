@@ -366,6 +366,13 @@ build:backoffice:
   variables:
     TRIVY_USERNAME: $CI_REGISTRY_USER
     TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    # Bases Trivy (failles + Java) conservées entre les jobs au lieu d'être
+    # retéléchargées à chaque scan
+    TRIVY_CACHE_DIR: .trivycache/
+  cache:
+    key: trivy-db
+    paths:
+      - .trivycache/
   script:
     - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
   rules:
@@ -398,6 +405,13 @@ scan:ms-catalogue:
   variables:
     TRIVY_USERNAME: $CI_REGISTRY_USER
     TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    # Bases Trivy (failles + Java) conservées entre les jobs au lieu d'être
+    # retéléchargées à chaque scan
+    TRIVY_CACHE_DIR: .trivycache/
+  cache:
+    key: trivy-db
+    paths:
+      - .trivycache/
   script:
     - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/ms-catalogue:$CI_COMMIT_SHORT_SHA"
   rules:

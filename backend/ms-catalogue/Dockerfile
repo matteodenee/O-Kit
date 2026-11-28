@@ -10,11 +10,15 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 RUN chmod +x mvnw
 
+# Dépendances téléchargées dans une couche à part : elle reste en cache
+# tant que pom.xml ne change pas (sinon tout est retéléchargé à chaque build).
+RUN ./mvnw --batch-mode --no-transfer-progress dependency:go-offline
+
 # Copie des sources
 COPY src/ src/
 
 # Build du JAR sans exécuter les tests (validés au préalable en CI)
-RUN ./mvnw clean package -DskipTests
+RUN ./mvnw --batch-mode --no-transfer-progress package -DskipTests
 
 # ==========================================
 # Étape 2 : Runtime (Image d'exécution allégée)

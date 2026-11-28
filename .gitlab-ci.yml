@@ -9,13 +9,6 @@ workflow:
     - if: '$CI_COMMIT_BRANCH'
       when: always
 
-.user-stack-paths: &user-stack-paths
-  - backend/ms-utilisateur/**/*
-  - infra/keycloak/**/*
-  - services/api-gateway/**/*
-  - infra/kubernetes/**/*
-  - k8s/services/ms-utilisateur/**/*
-
 stages:
   - validate
   - test
@@ -263,7 +256,12 @@ test:ms-stock:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
-      changes: *user-stack-paths
+      changes:
+        - backend/ms-utilisateur/**/*
+        - infra/keycloak/**/*
+        - services/api-gateway/**/*
+        - infra/kubernetes/**/*
+        - k8s/services/ms-utilisateur/**/*
 
 build:user-service:
   extends: .build-user-stack-image
@@ -395,7 +393,12 @@ build:backoffice:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
-      changes: *user-stack-paths
+      changes:
+        - backend/ms-utilisateur/**/*
+        - infra/keycloak/**/*
+        - services/api-gateway/**/*
+        - infra/kubernetes/**/*
+        - k8s/services/ms-utilisateur/**/*
 
 scan:user-service:
   extends: .scan-user-stack-image
@@ -459,12 +462,19 @@ deploy:user-stack:
   environment:
     name: polytech-dams5-07
     url: https://dams5-07.students.polytech.lange.xyz
-  when: manual
-  allow_failure: false
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: false
     - if: '$CI_COMMIT_BRANCH == "main"'
-      changes: *user-stack-paths
+      changes:
+        - backend/ms-utilisateur/**/*
+        - infra/keycloak/**/*
+        - services/api-gateway/**/*
+        - infra/kubernetes/**/*
+        - k8s/services/ms-utilisateur/**/*
+      when: manual
+      allow_failure: false
 
 deploy:ms-stock:
   stage: deploy

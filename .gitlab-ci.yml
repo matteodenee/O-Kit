@@ -1,9 +1,40 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: always
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+      when: always
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+      when: always
+
+.user-stack-paths: &user-stack-paths
+  - backend/ms-utilisateur/**/*
+  - infra/keycloak/**/*
+  - services/api-gateway/**/*
+  - infra/kubernetes/**/*
+  - k8s/services/ms-utilisateur/**/*
+
 stages:
   - validate
   - test
   - build
   - scan
   - deploy
+
+secret-scan:
+  stage: validate
+  image:
+    name: zricethezav/gitleaks:v8.21.2
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --no-git --redact --verbose
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH'
 
 k8s-lint:
   stage: validate
@@ -22,6 +53,7 @@ k8s-lint:
     - kubectl kustomize infra/kubernetes/overlays/user-staging/
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH'
 
@@ -34,7 +66,6 @@ k8s-check:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH'
   script:
     - mkdir -p ~/.kube
     - |
@@ -72,15 +103,12 @@ test:ms-catalogue:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - backend/ms-catalogue/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-catalogue/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - backend/ms-catalogue/**/*
-        - .gitlab-ci.yml
 
 test:ms-utilisateur:
   stage: test
@@ -109,15 +137,12 @@ test:ms-utilisateur:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - backend/ms-utilisateur/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-utilisateur/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - backend/ms-utilisateur/**/*
-        - .gitlab-ci.yml
 
 test:ms-paiement:
   stage: test
@@ -144,15 +169,12 @@ test:ms-paiement:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - backend/ms-paiement/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-paiement/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - backend/ms-paiement/**/*
-        - .gitlab-ci.yml
 
 test:api-gateway:
   stage: test
@@ -170,12 +192,10 @@ test:api-gateway:
       changes:
         - services/api-gateway/**/*
         - infra/kubernetes/gateway/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - services/api-gateway/**/*
         - infra/kubernetes/gateway/**/*
-        - .gitlab-ci.yml
 
 test:keycloak-extension:
   stage: test
@@ -187,11 +207,9 @@ test:keycloak-extension:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - infra/keycloak/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - infra/keycloak/**/*
-        - .gitlab-ci.yml
 
 test:ms-stock:
   stage: test
@@ -220,15 +238,12 @@ test:ms-stock:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - backend/ms-stock/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-stock/**/*
-        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - backend/ms-stock/**/*
-        - .gitlab-ci.yml
 
 .build-user-stack-image:
   stage: build
@@ -246,7 +261,9 @@ test:ms-stock:
     - docker build --pull -t "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA" "$BUILD_CONTEXT"
     - docker push "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: *user-stack-paths
 
 build:user-service:
   extends: .build-user-stack-image
@@ -283,11 +300,11 @@ build:ms-stock:
     - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-stock
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-stock/**/*
         - k8s/services/ms-stock/**/*
-        - .gitlab-ci.yml
 
 build:ms-paiement:
   stage: build
@@ -306,11 +323,11 @@ build:ms-paiement:
     - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-paiement
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-paiement/**/*
         - k8s/services/ms-paiement/**/*
-        - .gitlab-ci.yml
 
 build:ms-catalogue:
   stage: build
@@ -329,11 +346,11 @@ build:ms-catalogue:
     - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-catalogue
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
-        - .gitlab-ci.yml
 
 build:backoffice:
   stage: build
@@ -352,11 +369,11 @@ build:backoffice:
     - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" apps/seller-backoffice
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - apps/seller-backoffice/**/*
         - k8s/services/backoffice/**/*
-        - .gitlab-ci.yml
 
 .scan-user-stack-image:
   stage: scan
@@ -376,7 +393,9 @@ build:backoffice:
   script:
     - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: *user-stack-paths
 
 scan:user-service:
   extends: .scan-user-stack-image
@@ -415,11 +434,11 @@ scan:ms-catalogue:
   script:
     - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/ms-catalogue:$CI_COMMIT_SHORT_SHA"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
-        - .gitlab-ci.yml
 
 deploy:user-stack:
   stage: deploy
@@ -443,7 +462,9 @@ deploy:user-stack:
   when: manual
   allow_failure: false
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: *user-stack-paths
 
 deploy:ms-stock:
   stage: deploy
@@ -474,11 +495,11 @@ deploy:ms-stock:
   environment:
     name: polytech-dams5-07
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-stock/**/*
         - k8s/services/ms-stock/**/*
-        - .gitlab-ci.yml
 
 deploy:ms-paiement:
   stage: deploy
@@ -509,11 +530,11 @@ deploy:ms-paiement:
   environment:
     name: polytech-dams5-07
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-paiement/**/*
         - k8s/services/ms-paiement/**/*
-        - .gitlab-ci.yml
 
 deploy:ms-catalogue:
   stage: deploy
@@ -543,11 +564,11 @@ deploy:ms-catalogue:
   environment:
     name: polytech-dams5-07
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
-        - .gitlab-ci.yml
 
 deploy:backoffice:
   stage: deploy
@@ -579,8 +600,8 @@ deploy:backoffice:
     name: polytech-dams5-07
     url: https://dams5-07.students.polytech.lange.xyz
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - apps/seller-backoffice/**/*
         - k8s/services/backoffice/**/*
-        - .gitlab-ci.yml

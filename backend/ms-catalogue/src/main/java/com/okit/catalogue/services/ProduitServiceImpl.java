@@ -9,6 +9,7 @@ import com.okit.catalogue.dto.ProduitInputDto;
 import com.okit.catalogue.dto.ProduitSummaryDto;
 import com.okit.catalogue.dto.ProduitUpdateInputDto;
 import com.okit.catalogue.dto.SaisonDto;
+import com.okit.catalogue.dto.TauxTvaDto;
 import com.okit.catalogue.entities.Equipe;
 import com.okit.catalogue.entities.Marque;
 import com.okit.catalogue.entities.Produit;
@@ -153,7 +154,12 @@ public class ProduitServiceImpl implements ProduitService {
                 .map(e -> new EquipeDto(e.getIdEquipe(), e.getNom(), e.getLogoUrl(), e.getType()))
                 .toList();
 
-        return new CatalogueFiltersDto(marques, saisons, equipes);
+        List<TauxTvaDto> tauxTva = tauxTvaRepository.findAll().stream()
+                .sorted(Comparator.comparing(TauxTva::getTaux, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(t -> new TauxTvaDto(t.getIdTauxTva(), t.getTaux()))
+                .toList();
+
+        return new CatalogueFiltersDto(marques, saisons, equipes, tauxTva);
     }
 
     @Override

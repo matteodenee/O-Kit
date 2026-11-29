@@ -178,6 +178,23 @@ test('loads catalogue references including VAT rates from /api/v1/products/filte
   });
 });
 
+test('normalizes missing tauxTva (and optional arrays) to empty arrays in getCatalogueReferences', async () => {
+  const request: CatalogueRequest = async () => Response.json({
+    marques: [{ idMarque: 1, nomMarque: 'Nike', logoUrl: null }],
+    saisons: [{ idSaison: 2, nom: '2025/2026' }],
+    equipes: null,
+  });
+
+  const references = await getCatalogueReferences(request);
+
+  assert.deepEqual(references, {
+    marques: [{ idMarque: 1, nomMarque: 'Nike', logoUrl: null }],
+    saisons: [{ idSaison: 2, nom: '2025/2026' }],
+    equipes: [],
+    tauxTva: [],
+  });
+});
+
 test('creates a product with POST /api/v1/products and exact JSON payload', async () => {
   let receivedPath = '';
   let receivedInit: RequestInit | undefined;

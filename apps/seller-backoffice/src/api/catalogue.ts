@@ -149,9 +149,15 @@ export async function listAllProducts(request: CatalogueRequest) {
   return products;
 }
 
-export async function getCatalogueReferences(request: CatalogueRequest) {
+export async function getCatalogueReferences(request: CatalogueRequest): Promise<CatalogueReferences> {
   const response = await request('/api/v1/products/filters');
-  return jsonResponse<CatalogueReferences>(response);
+  const payload = await jsonResponse<Partial<CatalogueReferences> | null>(response);
+  return {
+    marques: Array.isArray(payload?.marques) ? payload.marques : [],
+    saisons: Array.isArray(payload?.saisons) ? payload.saisons : [],
+    equipes: Array.isArray(payload?.equipes) ? payload.equipes : [],
+    tauxTva: Array.isArray(payload?.tauxTva) ? payload.tauxTva : [],
+  };
 }
 
 export async function getProduct(request: CatalogueRequest, id: number) {

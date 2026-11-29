@@ -43,8 +43,9 @@ type CreateProductForm = ProductForm & {
 };
 
 function createEmptyProductForm(references: CatalogueReferences | null): CreateProductForm {
-  const defaultVatId = references?.tauxTva.length === 1
-    ? String(references.tauxTva[0].idTauxTva)
+  const vatRates = references?.tauxTva ?? [];
+  const defaultVatId = vatRates.length === 1
+    ? String(vatRates[0].idTauxTva)
     : '';
   return {
     couleursPrincipales: '',
@@ -135,10 +136,11 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
   const loadReferences = useCallback(async () => {
     try {
       const loadedReferences = await getCatalogueReferences(request);
+      const vatRates = loadedReferences.tauxTva ?? [];
       setReferences(loadedReferences);
       setCreateForm((current) => (
-        current.idTauxTVA === '' && loadedReferences.tauxTva.length === 1
-          ? { ...current, idTauxTVA: String(loadedReferences.tauxTva[0].idTauxTva) }
+        current.idTauxTVA === '' && vatRates.length === 1
+          ? { ...current, idTauxTVA: String(vatRates[0].idTauxTva) }
           : current
       ));
     } catch (loadError) {
@@ -168,8 +170,16 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
     Promise.all([listAllProducts(request), getCatalogueReferences(request)])
       .then(([loadedProducts, loadedReferences]) => {
         if (active) {
+          const vatRates = loadedReferences.tauxTva ?? [];
           setProducts(loadedProducts);
           setReferences(loadedReferences);
+          if (vatRates.length === 1) {
+            setCreateForm((current) => (
+              current.idTauxTVA === ''
+                ? { ...current, idTauxTVA: String(vatRates[0].idTauxTva) }
+                : current
+            ));
+          }
           setFailedImages({});
         }
       })
@@ -381,8 +391,12 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
 
   const previewUrl = (isCreating ? createForm.photoUrl : form?.photoUrl ?? '').trim();
   const showPreviewImage = Boolean(previewUrl) && !previewFailed;
-  const selectedCreateBrand = references?.marques.find((brand) => String(brand.idMarque) === createForm.idMarque);
-  const selectedCreateTeam = references?.equipes.find((team) => String(team.idEquipe) === createForm.idEquipe);
+  const brandList = references?.marques ?? [];
+  const seasonList = references?.saisons ?? [];
+  const teamList = references?.equipes ?? [];
+  const vatRateList = references?.tauxTva ?? [];
+  const selectedCreateBrand = brandList.find((brand) => String(brand.idMarque) === createForm.idMarque);
+  const selectedCreateTeam = teamList.find((team) => String(team.idEquipe) === createForm.idEquipe);
 
   return (
     <section className="catalogue-page" aria-labelledby="catalogue-title">
@@ -549,6 +563,12 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
                 <button className="close-button" type="button" aria-label="Fermer la création" onClick={cancelCreateProduct}>×</button>
               </div>
 
+              {references !== null && vatRateList.length === 0 && (
+                <p className="alert error" role="alert">
+                  Aucun taux de TVA disponible : vérifiez que le service Catalogue est bien à jour.
+                </p>
+              )}
+
               <div className="product-preview">
                 {showPreviewImage ? (
                   <img
@@ -583,7 +603,7 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
                     onChange={(event) => setCreateForm({ ...createForm, idMarque: event.target.value })}
                   >
                     <option value="">Sélectionner…</option>
-                    {references?.marques.map((brand) => (
+                    {brandList.map((brand) => (
                       <option key={brand.idMarque} value={brand.idMarque}>{brand.nomMarque}</option>
                     ))}
                   </select>
@@ -596,7 +616,7 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
                     onChange={(event) => setCreateForm({ ...createForm, idSaison: event.target.value })}
                   >
                     <option value="">Sélectionner…</option>
-                    {references?.saisons.map((season) => (
+                    {seasonList.map((season) => (
                       <option key={season.idSaison} value={season.idSaison}>{season.nom}</option>
                     ))}
                   </select>
@@ -612,7 +632,7 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
                     onChange={(event) => setCreateForm({ ...createForm, idTauxTVA: event.target.value })}
                   >
                     <option value="">Sélectionner…</option>
-                    {references?.tauxTva.map((rate) => (
+                    {vatRateList.map((rate) => (
                       <option key={rate.idTauxTva} value={rate.idTauxTva}>{rate.taux} %</option>
                     ))}
                   </select>
@@ -624,7 +644,7 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
                     onChange={(event) => setCreateForm({ ...createForm, idEquipe: event.target.value })}
                   >
                     <option value="">Aucune équipe</option>
-                    {references?.equipes.map((team) => (
+                    {teamList.map((team) => (
                       <option key={team.idEquipe} value={team.idEquipe}>{team.nom}</option>
                     ))}
                   </select>

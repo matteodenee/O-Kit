@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -18,6 +19,7 @@ import {
   UserProfileInput,
 } from '../api/userProfile';
 import { useAuth } from '../auth/AuthProvider';
+import { couleurs } from '../commande/ui';
 import { BirthDateField } from '../components/BirthDateField';
 
 const emptyProfile: UserProfileInput = {
@@ -50,7 +52,7 @@ export default function HomeScreen() {
   if (!isReady) {
     return (
       <View style={styles.loadingPage}>
-        <ActivityIndicator color="#c95f2b" size="large" />
+        <ActivityIndicator color={couleurs.accent} size="large" />
         <Text style={styles.muted}>Préparation de ton espace…</Text>
       </View>
     );
@@ -58,6 +60,61 @@ export default function HomeScreen() {
 
   if (accessToken && profile !== '1') {
     return <Redirect href="/catalogue" />;
+  }
+
+  if (!accessToken) {
+    return (
+      <View style={lg.screen}>
+        <ScrollView contentContainerStyle={lg.scroll} showsVerticalScrollIndicator={false}>
+          <View style={lg.hero}>
+            <View style={lg.logoRow}>
+              <View style={lg.logoMark}>
+                <Text style={lg.logoMarkText}>O’</Text>
+              </View>
+              <Text style={lg.logo}>O’KIT</Text>
+            </View>
+
+            <View style={lg.heroCenter}>
+              <Text style={lg.eyebrow}>MAILLOTS DE FOOT · NEUFS & SECONDE MAIN</Text>
+              <Text style={lg.title}>LE VESTIAIRE DES PASSIONNÉS</Text>
+              <Text style={lg.sub}>
+                Les maillots de tes clubs et sélections préférés. Floque ton nom, commande, et suis ta livraison en
+                temps réel.
+              </Text>
+            </View>
+
+            <View style={lg.points}>
+              <Point icon="shield" label="Connexion sécurisée Keycloak" />
+              <Point icon="truck" label="Suivi de commande en direct" />
+            </View>
+          </View>
+
+          <View style={lg.actions}>
+            {authError ? <Notice tone="error" message={authError} /> : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canAuthenticate || isBusy}
+              onPress={() => void login()}
+              style={({ pressed }) => [lg.primary, pressed && lg.pressed, (!canAuthenticate || isBusy) && lg.disabled]}
+            >
+              <Text style={lg.primaryText}>{isBusy ? 'Connexion en cours…' : 'Se connecter'}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canAuthenticate || isBusy}
+              onPress={() => void registerAccount()}
+              style={({ pressed }) => [lg.secondary, pressed && lg.pressed, (!canAuthenticate || isBusy) && lg.disabled]}
+            >
+              <Text style={lg.secondaryText}>Créer un compte</Text>
+            </Pressable>
+            <View style={lg.secure}>
+              <Feather name="lock" size={13} color={couleurs.attenue} />
+              <Text style={lg.secureText}>Connexion chiffrée (PKCE) · O’kit ne voit jamais ton mot de passe.</Text>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+    );
   }
 
   return (
@@ -87,59 +144,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={[styles.panel, isWide && styles.panelWide]}>
-          {!accessToken ? (
-            <View style={styles.panelContent}>
-              <Text style={styles.panelEyebrow}>ESPACE CLIENT</Text>
-              <Text style={styles.panelTitle}>Bienvenue dans l’équipe.</Text>
-              <Text style={styles.panelText}>
-                Utilise Keycloak pour te connecter ou créer ton compte. O’kit ne voit
-                jamais ton mot de passe.
-              </Text>
-
-              <Pressable
-                accessibilityRole="button"
-                disabled={!canAuthenticate || isBusy}
-                onPress={() => void login()}
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  pressed && styles.buttonPressed,
-                  (!canAuthenticate || isBusy) && styles.buttonDisabled,
-                ]}
-              >
-                <Text style={styles.primaryButtonText}>
-                  {isBusy ? 'Connexion en cours…' : 'Se connecter'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                disabled={!canAuthenticate || isBusy}
-                onPress={() => void registerAccount()}
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  pressed && styles.buttonPressed,
-                  (!canAuthenticate || isBusy) && styles.buttonDisabled,
-                ]}
-              >
-                <Text style={styles.secondaryButtonText}>Créer un compte</Text>
-              </Pressable>
-
-              {authError ? <Notice tone="error" message={authError} /> : null}
-
-              <View style={styles.securityNote}>
-                <Text style={styles.securityIcon}>✓</Text>
-                <Text style={styles.securityText}>
-                  Connexion sécurisée par Authorization Code et PKCE.
-                </Text>
-              </View>
-            </View>
-          ) : (
-            <AuthenticatedProfile
-              authenticatedFetch={authenticatedFetch}
-              logout={logout}
-              user={user}
-            />
-          )}
+          <AuthenticatedProfile authenticatedFetch={authenticatedFetch} logout={logout} user={user} />
         </View>
       </View>
     </ScrollView>
@@ -266,7 +271,7 @@ function AuthenticatedProfile({ authenticatedFetch, logout, user }: Authenticate
 
       {profileState === 'loading' ? (
         <View style={styles.inlineLoading}>
-          <ActivityIndicator color="#c95f2b" />
+          <ActivityIndicator color={couleurs.accent} />
           <Text style={styles.muted}>Synchronisation du profil…</Text>
         </View>
       ) : null}
@@ -353,6 +358,15 @@ function AuthenticatedProfile({ authenticatedFetch, logout, user }: Authenticate
   );
 }
 
+function Point({ icon, label }: { icon: keyof typeof Feather.glyphMap; label: string }) {
+  return (
+    <View style={lg.point}>
+      <Feather name={icon} size={15} color={couleurs.accent} />
+      <Text style={lg.pointText}>{label}</Text>
+    </View>
+  );
+}
+
 function Feature({ number, label }: { number: string; label: string }) {
   return (
     <View style={styles.feature}>
@@ -389,7 +403,7 @@ function Field({ keyboardType = 'default', label, onChangeText, placeholder, val
         keyboardType={keyboardType}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#91897d"
+        placeholderTextColor={couleurs.attenue}
         style={styles.input}
         value={value}
       />
@@ -397,288 +411,80 @@ function Field({ keyboardType = 'default', label, onChangeText, placeholder, val
   );
 }
 
+const lg = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: couleurs.fond },
+  scroll: { flexGrow: 1, justifyContent: 'space-between', padding: 24, paddingTop: 52, gap: 24 },
+  hero: { flex: 1, gap: 28 },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  logoMark: { width: 44, height: 44, borderRadius: 13, backgroundColor: couleurs.accent, alignItems: 'center', justifyContent: 'center' },
+  logoMarkText: { color: couleurs.accentTexte, fontSize: 20, fontWeight: '900' },
+  logo: { color: couleurs.encre, fontSize: 24, fontWeight: '900', letterSpacing: 1 },
+  heroCenter: { gap: 14, marginTop: 20 },
+  eyebrow: { color: couleurs.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
+  title: { color: couleurs.encre, fontSize: 40, fontWeight: '900', letterSpacing: -1.2, lineHeight: 43 },
+  sub: { color: couleurs.texte, fontSize: 15, lineHeight: 23 },
+  points: { gap: 12, marginTop: 4 },
+  point: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pointText: { color: couleurs.texte, fontSize: 14, fontWeight: '600' },
+  actions: { gap: 12 },
+  primary: { alignItems: 'center', justifyContent: 'center', backgroundColor: couleurs.accent, borderRadius: 14, minHeight: 54 },
+  primaryText: { color: couleurs.accentTexte, fontSize: 16, fontWeight: '900' },
+  secondary: { alignItems: 'center', justifyContent: 'center', borderColor: couleurs.bordureForte, borderWidth: 1, borderRadius: 14, minHeight: 54 },
+  secondaryText: { color: couleurs.encre, fontSize: 16, fontWeight: '800' },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+  disabled: { opacity: 0.5 },
+  secure: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center', marginTop: 4 },
+  secureText: { color: couleurs.attenue, fontSize: 12, textAlign: 'center', flexShrink: 1 },
+});
+
 const styles = StyleSheet.create({
-  page: {
-    backgroundColor: '#f3eee4',
-    flexGrow: 1,
-    justifyContent: 'center',
-    minHeight: '100%',
-    padding: 20,
-  },
-  shell: {
-    alignSelf: 'center',
-    backgroundColor: '#132c27',
-    borderRadius: 28,
-    maxWidth: 1180,
-    overflow: 'hidden',
-    width: '100%',
-  },
-  shellWide: {
-    flexDirection: 'row',
-    minHeight: 700,
-  },
-  hero: {
-    justifyContent: 'space-between',
-    minHeight: 420,
-    padding: 32,
-  },
-  heroWide: {
-    flex: 1.08,
-    padding: 56,
-  },
-  brandRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 12,
-  },
-  brandMark: {
-    alignItems: 'center',
-    backgroundColor: '#d56b35',
-    borderRadius: 12,
-    height: 42,
-    justifyContent: 'center',
-    transform: [{ rotate: '-5deg' }],
-    width: 42,
-  },
-  brandMarkText: {
-    color: '#fff8ed',
-    fontSize: 21,
-    fontWeight: '900',
-  },
-  brand: {
-    color: '#fff8ed',
-    fontSize: 25,
-    fontWeight: '800',
-    letterSpacing: -1,
-  },
-  heroCopy: {
-    marginVertical: 48,
-    maxWidth: 520,
-  },
-  eyebrow: {
-    color: '#e08a5e',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 2.2,
-    marginBottom: 18,
-  },
-  heroTitle: {
-    color: '#fff8ed',
-    fontSize: 52,
-    fontWeight: '800',
-    letterSpacing: -2.4,
-    lineHeight: 55,
-    maxWidth: 470,
-  },
-  heroText: {
-    color: '#b7c8c1',
-    fontSize: 17,
-    lineHeight: 27,
-    marginTop: 24,
-    maxWidth: 480,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 26,
-  },
-  feature: {
-    borderTopColor: '#36534d',
-    borderTopWidth: 1,
-    maxWidth: 210,
-    paddingTop: 14,
-  },
-  featureNumber: {
-    color: '#e08a5e',
-    fontSize: 11,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  featureLabel: {
-    color: '#dce7e2',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  panel: {
-    backgroundColor: '#fffaf1',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    justifyContent: 'center',
-    minHeight: 540,
-  },
-  panelWide: {
-    borderBottomLeftRadius: 28,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 0,
-    flex: 0.92,
-  },
-  panelContent: {
-    alignSelf: 'center',
-    maxWidth: 470,
-    padding: 34,
-    width: '100%',
-  },
-  panelEyebrow: {
-    color: '#b75328',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.8,
-    marginBottom: 10,
-  },
-  panelTitle: {
-    color: '#17322c',
-    fontSize: 36,
-    fontWeight: '800',
-    letterSpacing: -1.4,
-    lineHeight: 40,
-  },
-  panelText: {
-    color: '#615f59',
-    fontSize: 15,
-    lineHeight: 23,
-    marginBottom: 30,
-    marginTop: 14,
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#c95f2b',
-    borderRadius: 14,
-    justifyContent: 'center',
-    marginTop: 14,
-    minHeight: 54,
-    paddingHorizontal: 22,
-  },
-  primaryButtonText: {
-    color: '#fffaf1',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  secondaryButton: {
-    alignItems: 'center',
-    borderColor: '#c9bfae',
-    borderRadius: 14,
-    borderWidth: 1,
-    justifyContent: 'center',
-    marginTop: 12,
-    minHeight: 54,
-    paddingHorizontal: 22,
-  },
-  secondaryButtonText: {
-    color: '#17322c',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  buttonPressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.99 }],
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  securityNote: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 26,
-  },
-  securityIcon: {
-    color: '#24705e',
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  securityText: {
-    color: '#79736a',
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  profileHeader: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 22,
-  },
-  profileName: {
-    color: '#17322c',
-    fontSize: 27,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-  },
-  profileEmail: {
-    color: '#79736a',
-    fontSize: 13,
-    marginTop: 4,
-  },
-  logoutText: {
-    color: '#b75328',
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 3,
-  },
-  inlineLoading: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 16,
-  },
-  muted: {
-    color: '#79736a',
-    fontSize: 14,
-  },
-  formGrid: {
-    gap: 15,
-  },
-  field: {
-    gap: 7,
-  },
-  fieldLabel: {
-    color: '#344b45',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  input: {
-    backgroundColor: '#f5efe4',
-    borderColor: '#ded3c2',
-    borderRadius: 12,
-    borderWidth: 1,
-    color: '#17322c',
-    fontSize: 15,
-    minHeight: 49,
-    paddingHorizontal: 15,
-  },
-  notice: {
-    borderRadius: 11,
-    marginTop: 16,
-    padding: 13,
-  },
-  noticeError: {
-    backgroundColor: '#fce7df',
-  },
-  noticeSuccess: {
-    backgroundColor: '#dfeee8',
-  },
-  noticeErrorText: {
-    color: '#9f3f20',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  noticeSuccessText: {
-    color: '#236151',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  dataNote: {
-    color: '#79736a',
-    fontSize: 11,
-    lineHeight: 17,
-    marginTop: 18,
-    textAlign: 'center',
-  },
-  loadingPage: {
-    alignItems: 'center',
-    backgroundColor: '#f3eee4',
-    flex: 1,
-    gap: 16,
-    justifyContent: 'center',
-  },
+  page: { backgroundColor: couleurs.fond, flexGrow: 1, justifyContent: 'center', minHeight: '100%', padding: 20 },
+  shell: { alignSelf: 'center', backgroundColor: couleurs.carte, borderColor: couleurs.bordure, borderWidth: 1, borderRadius: 28, maxWidth: 1180, overflow: 'hidden', width: '100%' },
+  shellWide: { flexDirection: 'row', minHeight: 640 },
+  hero: { justifyContent: 'space-between', minHeight: 360, padding: 32, backgroundColor: couleurs.inputFond },
+  heroWide: { flex: 1.08, padding: 56 },
+  brandRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  brandMark: { alignItems: 'center', backgroundColor: couleurs.accent, borderRadius: 12, height: 42, justifyContent: 'center', width: 42 },
+  brandMarkText: { color: couleurs.accentTexte, fontSize: 21, fontWeight: '900' },
+  brand: { color: couleurs.encre, fontSize: 25, fontWeight: '900', letterSpacing: 0.5 },
+  heroCopy: { marginVertical: 40, maxWidth: 520 },
+  eyebrow: { color: couleurs.accent, fontSize: 12, fontWeight: '900', letterSpacing: 2.2, marginBottom: 16 },
+  heroTitle: { color: couleurs.encre, fontSize: 42, fontWeight: '900', letterSpacing: -1.4, lineHeight: 46, maxWidth: 470 },
+  heroText: { color: couleurs.texte, fontSize: 16, lineHeight: 25, marginTop: 20, maxWidth: 480 },
+  featureRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 26 },
+  feature: { borderTopColor: couleurs.bordure, borderTopWidth: 1, maxWidth: 210, paddingTop: 14 },
+  featureNumber: { color: couleurs.accent, fontSize: 11, fontWeight: '900', marginBottom: 6 },
+  featureLabel: { color: couleurs.texte, fontSize: 13, lineHeight: 18 },
+  panel: { backgroundColor: couleurs.carte, justifyContent: 'center', minHeight: 420 },
+  panelWide: { flex: 0.92 },
+  panelContent: { alignSelf: 'center', maxWidth: 470, padding: 30, width: '100%' },
+  panelEyebrow: { color: couleurs.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.6, marginBottom: 10 },
+  panelTitle: { color: couleurs.encre, fontSize: 30, fontWeight: '900', letterSpacing: -0.6, lineHeight: 34 },
+  panelText: { color: couleurs.texte, fontSize: 15, lineHeight: 23, marginBottom: 26, marginTop: 12 },
+  primaryButton: { alignItems: 'center', backgroundColor: couleurs.accent, borderRadius: 14, justifyContent: 'center', marginTop: 14, minHeight: 54, paddingHorizontal: 22 },
+  primaryButtonText: { color: couleurs.accentTexte, fontSize: 16, fontWeight: '800' },
+  secondaryButton: { alignItems: 'center', borderColor: couleurs.bordureForte, borderRadius: 14, borderWidth: 1, justifyContent: 'center', marginTop: 12, minHeight: 54, paddingHorizontal: 22 },
+  secondaryButtonText: { color: couleurs.encre, fontSize: 16, fontWeight: '800' },
+  buttonPressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
+  buttonDisabled: { opacity: 0.5 },
+  securityNote: { alignItems: 'center', flexDirection: 'row', gap: 10, marginTop: 24 },
+  securityIcon: { color: couleurs.vert, fontSize: 16, fontWeight: '900' },
+  securityText: { color: couleurs.attenue, flex: 1, fontSize: 12, lineHeight: 17 },
+  profileHeader: { alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 22 },
+  profileName: { color: couleurs.encre, fontSize: 24, fontWeight: '900', letterSpacing: -0.4 },
+  profileEmail: { color: couleurs.attenue, fontSize: 13, marginTop: 4 },
+  logoutText: { color: couleurs.accent, fontSize: 13, fontWeight: '800', marginTop: 3 },
+  inlineLoading: { alignItems: 'center', flexDirection: 'row', gap: 10, marginBottom: 16 },
+  muted: { color: couleurs.attenue, fontSize: 14 },
+  formGrid: { gap: 15 },
+  field: { gap: 7 },
+  fieldLabel: { color: couleurs.labelInk, fontSize: 12, fontWeight: '800' },
+  input: { backgroundColor: couleurs.inputFond, borderColor: couleurs.bordure, borderRadius: 12, borderWidth: 1, color: couleurs.encre, fontSize: 15, minHeight: 49, paddingHorizontal: 15 },
+  notice: { borderRadius: 11, marginTop: 16, padding: 13 },
+  noticeError: { backgroundColor: couleurs.dangerFond },
+  noticeSuccess: { backgroundColor: couleurs.successFond },
+  noticeErrorText: { color: couleurs.erreurTexte, fontSize: 13, lineHeight: 18 },
+  noticeSuccessText: { color: couleurs.vert, fontSize: 13, lineHeight: 18 },
+  dataNote: { color: couleurs.attenue, fontSize: 11, lineHeight: 17, marginTop: 18, textAlign: 'center' },
+  loadingPage: { alignItems: 'center', backgroundColor: couleurs.fond, flex: 1, gap: 16, justifyContent: 'center' },
 });

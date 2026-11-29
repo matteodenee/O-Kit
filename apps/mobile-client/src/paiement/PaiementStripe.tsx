@@ -55,7 +55,7 @@ function PaiementInner({ idCommande, clientSecret }: { idCommande: number; clien
       return;
     }
     // Paiement envoyé : la confirmation définitive vient du webhook (serveur).
-    router.replace(`/commandes/${idCommande}?paiement=envoye`);
+    router.replace(`/confirmation/${idCommande}`);
   }, [idCommande, presentPaymentSheet]);
 
   return (
@@ -78,7 +78,7 @@ function PaiementInner({ idCommande, clientSecret }: { idCommande: number; clien
           style={[styles.bouton, (!prete || busy) && ui.disabled]}
         >
           {busy ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={couleurs.accentTexte} />
           ) : (
             <Text style={styles.boutonTexte}>Payer par carte</Text>
           )}
@@ -98,5 +98,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
-  boutonTexte: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  boutonTexte: { color: couleurs.accentTexte, fontSize: 16, fontWeight: '800' },
 });

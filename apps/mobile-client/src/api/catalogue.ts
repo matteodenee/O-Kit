@@ -73,6 +73,24 @@ export async function getActiveProducts(
   return response.json() as Promise<ProductPage>;
 }
 
+/**
+ * Map idProduit -> photoUrl, construite depuis le catalogue actif.
+ * Les lignes de panier et les favoris ne portent pas la photo : on la retrouve ici.
+ */
+export async function getProductPhotos(authenticatedFetch: AuthenticatedFetch): Promise<Record<number, string>> {
+  try {
+    const page = await getActiveProducts(authenticatedFetch);
+    const photos: Record<number, string> = {};
+    for (const product of page.content) {
+      const url = product.photoUrl?.trim();
+      if (url) photos[product.id] = url;
+    }
+    return photos;
+  } catch {
+    return {};
+  }
+}
+
 export type Taille = 'XXS' | 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'XXXL';
 export const ORDRE_TAILLES: Taille[] = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 
@@ -92,6 +110,8 @@ export type ProductDetail = {
   equipe: ProductReference | null;
   tauxTva: number;
   variantes: { id: number; taille: Taille }[];
+  /** Fourni par ms-catalogue quand une photo existe ; sinon on affiche un visuel de repli. */
+  photoUrl?: string | null;
 };
 
 export async function getProduct(authenticatedFetch: AuthenticatedFetch, id: number) {

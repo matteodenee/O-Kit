@@ -74,10 +74,68 @@ services:
       - STOCK_CLIENT_SECRET=${COMMANDE_CLIENT_SECRET:-ms-commande-dev-secret}
       - CATALOGUE_SERVICE_URL=http://catalogue-service:8082
       - STOCK_SERVICE_URL=http://stock-service:8083
+      # Messagerie : consomme les événements de paiement (payment.succeeded/failed)
+      - COMMANDE_MESSAGING_ENABLED=true
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME:-okit}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-change-me-local-only}
     ports:
       - "127.0.0.1:8085:8085"
     depends_on:
       commande-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  paiement-db:
+    image: postgres:16-alpine
+    container_name: okit-paiement-db
+    environment:
+      POSTGRES_DB: okit_paiement_db
+      POSTGRES_USER: okit_paiement
+      POSTGRES_PASSWORD: ${PAIEMENT_DB_PASSWORD:-okit_paiement_password}
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - paiement_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U okit_paiement -d okit_paiement_db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Microservice Paiement / Facturation / Remboursement
+  paiement-service:
+    build:
+      context: ./backend/ms-paiement
+    container_name: okit-ms-paiement
+    environment:
+      - SERVER_PORT=8086
+      - DB_URL=jdbc:postgresql://paiement-db:5432/okit_paiement_db
+      - DB_USERNAME=okit_paiement
+      - DB_PASSWORD=${PAIEMENT_DB_PASSWORD:-okit_paiement_password}
+      - OIDC_ISSUER_URI=http://localhost:8090/realms/okit
+      - OIDC_JWK_SET_URI=http://keycloak:8080/realms/okit/protocol/openid-connect/certs
+      - PSP_MODE=${PSP_MODE:-stripe}
+      - STRIPE_API_KEY=${STRIPE_API_KEY:-}
+      - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      # Messagerie branchée sur le broker rabbitmq déjà présent dans ce compose.
+      - PAIEMENT_MESSAGING_ENABLED=true
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME:-okit}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-change-me-local-only}
+      - COMMANDE_SERVICE_URL=http://commande-service:8085
+    ports:
+      - "127.0.0.1:8086:8086"
+    depends_on:
+      paiement-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       keycloak:
         condition: service_started
@@ -120,18 +178,18 @@ services:
       context: ./backend/ms-chatbot
     container_name: okit-ms-chatbot
     environment:
-      - SERVER_PORT=8086
+      - SERVER_PORT=8087
       - OIDC_ISSUER_URI=http://localhost:8090/realms/okit
       - OIDC_JWK_SET_URI=http://keycloak:8080/realms/okit/protocol/openid-connect/certs
       # mock (défaut) : aucune requête LLM consommée ; polytech : vrai LLM
       - CHATBOT_MODE=${CHATBOT_MODE:-mock}
       - CHATBOT_QUESTIONS_PAR_JOUR=${CHATBOT_QUESTIONS_PAR_JOUR:-3}
-      - LLM_MODEL=${LLM_MODEL:-souverain-llm-qwen}
+      - LLM_MODEL=${LLM_MODEL:-llm-qwen}
       # Clé personnelle ou de groupe : uniquement dans .env, jamais versionnée
       - POLYTECH_API_KEY=${POLYTECH_API_KEY:-cle-non-configuree}
       - MCP_SERVICE_URL=http://mcp-service:8089/mcp
     ports:
-      - "127.0.0.1:8086:8086"
+      - "127.0.0.1:8087:8087"
     depends_on:
       keycloak:
         condition: service_started
@@ -182,11 +240,19 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Define KEYCLOAK_ADMIN_PASSWORD in .env}
       KC_DB: dev-file
+      # Identifiants de la base H2 locale : ceux par défaut jusqu'à Keycloak 26.0.
+      # Les versions récentes ont changé ce défaut et ne relisent plus une base
+      # existante ("Wrong user name or password") sans ces deux lignes.
+      KC_DB_USERNAME: sa
+      KC_DB_PASSWORD: password
       # Issuer unique "http://localhost:8090/realms/okit" pour tous les jetons, y compris ceux
       # demandés depuis le réseau Docker (ms-commande -> http://keycloak:8080, client credentials).
       # Sans ça, l'issuer dépend de l'URL appelée et ms-stock refuse l'un ou l'autre type de jeton.
       KC_HOSTNAME: http://localhost:8090
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Secret du client ms-commande, injecté dans okit-realm.json à l'import du realm.
+      # Doit rester identique à STOCK_CLIENT_SECRET du service ms-commande.
+      OKIT_MS_COMMANDE_CLIENT_SECRET: ${COMMANDE_CLIENT_SECRET:-ms-commande-dev-secret}
     ports:
       - "127.0.0.1:8090:8080"
     volumes:
@@ -280,6 +346,30 @@ services:
       start_period: 20s
     mem_limit: 512m
 
+  # Microservice Recommandations (lecture seule des tables reco_* du pipeline)
+  recommandation-service:
+    build:
+      context: ./backend/ms-recommandation
+    container_name: okit-ms-recommandation
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - SERVER_PORT=8088
+      - RECO_DB_URL=jdbc:postgresql://postgres:5432/okit_reco
+      - RECO_DB_USERNAME=okit_reco_ro
+      - RECO_DB_PASSWORD=${RECO_DB_PASSWORD:?Define RECO_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8088:8088"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --spider http://127.0.0.1:8088/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    mem_limit: 384m
+
   api-gateway:
     build:
       context: ./services/api-gateway
@@ -294,7 +384,9 @@ services:
       CATALOGUE_SERVICE_URL: http://catalogue-service:8082
       STOCK_SERVICE_URL: http://stock-service:8083
       COMMANDE_SERVICE_URL: http://commande-service:8085
-      CHATBOT_SERVICE_URL: http://chatbot-service:8086
+      RECOMMANDATION_SERVICE_URL: http://recommandation-service:8088
+      CHATBOT_SERVICE_URL: http://chatbot-service:8087
+      PAIEMENT_SERVICE_URL: http://paiement-service:8086
       MCP_SERVICE_URL: http://mcp-service:8089
       OIDC_ISSUER_URI: http://localhost:8090/realms/okit
       OIDC_JWK_SET_URI: http://keycloak:8080/realms/okit/protocol/openid-connect/certs
@@ -316,4 +408,5 @@ volumes:
   postgres_data:
   stock_db_data:
   commande_db_data:
+  paiement_db_data:
   rabbitmq_data:

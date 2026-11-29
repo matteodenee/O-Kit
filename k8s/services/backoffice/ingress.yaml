@@ -1,0 +1,30 @@
+# Ingress dédié au backoffice : la racine du domaine et /backoffice.
+# Traefik privilégie le préfixe le plus long, donc /api, /realms et /resources
+# (Ingress okit-gateway) restent servis par la gateway et Keycloak.
+# Pas d'annotation cert-manager ici : le certificat nginx-tls est déjà émis
+# par l'Ingress okit-gateway ; on le réutilise sans créer un second Certificate.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: okit-backoffice
+  labels:
+    app.kubernetes.io/name: backoffice
+    app.kubernetes.io/instance: okit
+    app.kubernetes.io/part-of: okit
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: dams5-07.students.polytech.lange.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: backoffice
+                port:
+                  name: http
+  tls:
+    - hosts:
+        - dams5-07.students.polytech.lange.xyz
+      secretName: nginx-tls

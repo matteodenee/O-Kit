@@ -1,32 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, Redirect } from 'expo-router';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Feather } from '@expo/vector-icons';
+import { type Href, Redirect, useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { getActiveProducts, ProductSummary } from '../api/catalogue';
-import {
-  addWishlistProduct,
-  listWishlist,
-  removeWishlistProduct,
-  WishlistApiError,
-} from '../api/wishlist';
+import { getActiveProducts, PriceSort, ProductSummary } from '../api/catalogue';
+import { aggregateProductStockLevel, getStockStatusMap, ProductStockLevel } from '../api/stock';
+import { addWishlistProduct, listWishlist, removeWishlistProduct, WishlistApiError } from '../api/wishlist';
 import { useAuth } from '../auth/AuthProvider';
+import { couleurs } from '../commande/ui';
+import { ProductCard } from '../components/ProductCard';
+import { TabBar } from '../components/TabBar';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { useBadges } from '../state/BadgesProvider';
 
 type CatalogueState = 'loading' | 'ready' | 'error';
 
+const PRICE_SORT_OPTIONS: { label: string; value: PriceSort }[] = [
+  { label: 'Populaire', value: 'default' },
+  { label: 'Prix croissant', value: 'prix_asc' },
+  { label: 'Prix décroissant', value: 'prix_desc' },
+];
+
+function uniqueSorted(values: (string | null | undefined)[]): string[] {
+  return Array.from(
+    new Set(values.map((value) => value?.trim()).filter((value): value is string => Boolean(value))),
+  ).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
 export default function CatalogueScreen() {
+  const router = useRouter();
   const { accessToken, authenticatedFetch, isReady, logout } = useAuth();
+  const { setWishlistCount } = useBadges();
   const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [stockLevels, setStockLevels] = useState<Record<number, ProductStockLevel>>({});
   const [state, setState] = useState<CatalogueState>('loading');
   const [message, setMessage] = useState<string | null>(null);
   const [favoriteProductIds, setFavoriteProductIds] = useState<Set<number>>(new Set());
   const [pendingProductIds, setPendingProductIds] = useState<Set<number>>(new Set());
+  const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
+  const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
+  const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
+  const [priceSort, setPriceSort] = useState<PriceSort>('default');
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
   const loadFavoriteProductIds = useCallback(async () => {
     try {
@@ -40,33 +56,56 @@ export default function CatalogueScreen() {
     }
   }, [authenticatedFetch]);
 
+  // Le stock réel vit dans ms-stock : on agrège les statuts de toutes les tailles en un appel.
+  const loadStockLevels = useCallback(
+    async (page: ProductSummary[]) => {
+      const varianteIds = page.flatMap((product) => product.varianteIds ?? []);
+      if (varianteIds.length === 0) return {};
+      try {
+        const statuses = await getStockStatusMap(authenticatedFetch, varianteIds);
+        const levels: Record<number, ProductStockLevel> = {};
+        for (const product of page) {
+          const ids = product.varianteIds ?? [];
+          levels[product.id] =
+            ids.length === 0
+              ? product.enStock
+                ? 'IN_STOCK'
+                : 'OUT_OF_STOCK'
+              : aggregateProductStockLevel(ids, statuses);
+        }
+        return levels;
+      } catch {
+        return {};
+      }
+    },
+    [authenticatedFetch],
+  );
+
+  const fetchCatalogue = useCallback(async () => {
+    const [page, wishlist] = await Promise.all([getActiveProducts(authenticatedFetch), loadFavoriteProductIds()]);
+    const levels = await loadStockLevels(page.content);
+    return { page, wishlist, levels };
+  }, [authenticatedFetch, loadFavoriteProductIds, loadStockLevels]);
+
   const loadProducts = useCallback(async () => {
     setState('loading');
     setMessage(null);
     try {
-      const [page, wishlist] = await Promise.all([
-        getActiveProducts(authenticatedFetch),
-        loadFavoriteProductIds(),
-      ]);
+      const { page, wishlist, levels } = await fetchCatalogue();
       setProducts(page.content);
       setFavoriteProductIds(wishlist);
+      setStockLevels(levels);
+      setFailedImages({});
       setState('ready');
     } catch (catalogueError: unknown) {
       setState('error');
-      setMessage(
-        catalogueError instanceof Error
-          ? catalogueError.message
-          : 'Le catalogue est temporairement indisponible.'
-      );
+      setMessage(catalogueError instanceof Error ? catalogueError.message : 'Le catalogue est temporairement indisponible.');
     }
-  }, [authenticatedFetch, loadFavoriteProductIds]);
+  }, [fetchCatalogue]);
 
   const toggleFavorite = useCallback(
     async (productId: number) => {
-      if (pendingProductIds.has(productId)) {
-        return;
-      }
-
+      if (pendingProductIds.has(productId)) return;
       const wasFavorite = favoriteProductIds.has(productId);
       setPendingProductIds((current) => new Set(current).add(productId));
       setMessage(null);
@@ -78,20 +117,18 @@ export default function CatalogueScreen() {
         }
         setFavoriteProductIds((current) => {
           const updated = new Set(current);
-          if (wasFavorite) {
-            updated.delete(productId);
-          } else {
-            updated.add(productId);
-          }
+          if (wasFavorite) updated.delete(productId);
+          else updated.add(productId);
           return updated;
         });
+        setWishlistCount((c) => (wasFavorite ? Math.max(0, c - 1) : c + 1));
       } catch (wishlistError: unknown) {
         setMessage(
           wishlistError instanceof WishlistApiError && wishlistError.status === 409
             ? 'Complète ton profil avant d’ajouter des favoris.'
             : wishlistError instanceof Error
               ? wishlistError.message
-              : 'La wishlist est temporairement indisponible.'
+              : 'La wishlist est temporairement indisponible.',
         );
       } finally {
         setPendingProductIds((current) => {
@@ -101,212 +138,286 @@ export default function CatalogueScreen() {
         });
       }
     },
-    [authenticatedFetch, favoriteProductIds, pendingProductIds]
+    [authenticatedFetch, favoriteProductIds, pendingProductIds, setWishlistCount],
   );
 
   useEffect(() => {
+    if (!isReady || !accessToken) return;
     let active = true;
-
-    if (isReady && accessToken) {
-      Promise.all([getActiveProducts(authenticatedFetch), loadFavoriteProductIds()])
-        .then(([page, wishlist]) => {
-          if (!active) return;
-          setProducts(page.content);
-          setFavoriteProductIds(wishlist);
-          setState('ready');
-        })
-        .catch((catalogueError: unknown) => {
-          if (!active) return;
-          setState('error');
-          setMessage(
-            catalogueError instanceof Error
-              ? catalogueError.message
-              : 'Le catalogue est temporairement indisponible.'
-          );
-        });
-    }
-
+    fetchCatalogue()
+      .then(({ page, wishlist, levels }) => {
+        if (!active) return;
+        setProducts(page.content);
+        setFavoriteProductIds(wishlist);
+        setStockLevels(levels);
+        setFailedImages({});
+        setState('ready');
+      })
+      .catch((catalogueError: unknown) => {
+        if (!active) return;
+        setState('error');
+        setMessage(catalogueError instanceof Error ? catalogueError.message : 'Le catalogue est temporairement indisponible.');
+      });
     return () => {
       active = false;
     };
-  }, [accessToken, authenticatedFetch, isReady, loadFavoriteProductIds]);
+  }, [accessToken, fetchCatalogue, isReady]);
+
+  const seasons = useMemo(() => uniqueSorted(products.map((p) => p.nomSaison)), [products]);
+  const brands = useMemo(() => uniqueSorted(products.map((p) => p.nomMarque)), [products]);
+  const teams = useMemo(() => uniqueSorted(products.map((p) => p.nomEquipe)), [products]);
+
+  const activeFiltersCount =
+    (selectedBrand !== null ? 1 : 0) + (selectedSeason !== null ? 1 : 0) + (priceSort !== 'default' ? 1 : 0);
+
+  const resetFilters = useCallback(() => {
+    setSelectedBrand(null);
+    setSelectedSeason(null);
+    setPriceSort('default');
+  }, []);
+
+  const displayedProducts = useMemo(() => {
+    const filtered = products.filter((product) => {
+      if (selectedBrand && product.nomMarque !== selectedBrand) return false;
+      if (selectedSeason && product.nomSaison !== selectedSeason) return false;
+      if (selectedTeam && product.nomEquipe !== selectedTeam) return false;
+      return true;
+    });
+    if (priceSort === 'prix_asc') return [...filtered].sort((a, b) => Number(a.prixTTC) - Number(b.prixTTC));
+    if (priceSort === 'prix_desc') return [...filtered].sort((a, b) => Number(b.prixTTC) - Number(a.prixTTC));
+    return filtered;
+  }, [priceSort, products, selectedBrand, selectedSeason, selectedTeam]);
 
   if (!isReady) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator color="#c95f2b" size="large" />
+        <ActivityIndicator color={couleurs.accent} size="large" />
       </View>
     );
   }
-
-  if (!accessToken) {
-    return <Redirect href="/" />;
-  }
+  if (!accessToken) return <Redirect href="/" />;
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.eyebrow}>O’KIT</Text>
-          <Text style={styles.title}>Catalogue</Text>
-          <Text style={styles.subtitle}>Les maillots disponibles pour ton équipe.</Text>
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => void logout()}>
-          <Text style={styles.logout}>Déconnexion</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.navigation}>
-        <Link href="/?profile=1" style={styles.navigationLink}>
-          Mon profil
-        </Link>
-        <Link href="/addresses" style={styles.navigationLink}>
-          Mes adresses
-        </Link>
-        <Link href="/wishlist" style={styles.navigationLink}>
-          Mes favoris
-        </Link>
-        <Link href="/commandes" style={styles.navigationLink}>
-          Mes commandes
-        </Link>
-        <Link href="/assistant" style={styles.navigationLink}>
-          Assistant
-        </Link>
-        <Link href="/panier" style={[styles.navigationLink, styles.cartLink]}>
-          Mon panier
-        </Link>
-      </View>
-
-      {message && state === 'ready' ? (
-        <View style={styles.notice}>
-          <Text style={styles.errorText}>{message}</Text>
-          {message.includes('profil') ? (
-            <Link href="/?profile=1" style={styles.noticeLink}>
-              Compléter mon profil
-            </Link>
-          ) : null}
-        </View>
-      ) : null}
-
-      {state === 'loading' ? (
-        <View style={styles.statePanel}>
-          <ActivityIndicator color="#c95f2b" />
-          <Text style={styles.stateText}>Chargement du catalogue…</Text>
-        </View>
-      ) : null}
-
-      {state === 'error' ? (
-        <View style={styles.statePanel}>
-          <Text style={styles.errorText}>{message}</Text>
-          <Pressable accessibilityRole="button" onPress={() => void loadProducts()} style={styles.button}>
-            <Text style={styles.buttonText}>Réessayer</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {state === 'ready' && products.length === 0 ? (
-        <View style={styles.statePanel}>
-          <Text style={styles.stateTitle}>Le vestiaire se prépare.</Text>
-          <Text style={styles.stateText}>Aucun produit actif n’est disponible pour le moment.</Text>
-        </View>
-      ) : null}
-
-      {state === 'ready' && products.length > 0 ? (
-        <View style={styles.grid}>
-          {products.map((product) => (
-            <View key={product.id} style={styles.card}>
-              <View style={styles.cardHeading}>
-                <Text style={styles.cardBrand}>{product.nomMarque ?? 'O’kit'}</Text>
-                <Pressable
-                  accessibilityLabel={
-                    favoriteProductIds.has(product.id)
-                      ? `Retirer ${product.titre} des favoris`
-                      : `Ajouter ${product.titre} aux favoris`
-                  }
-                  accessibilityRole="button"
-                  disabled={pendingProductIds.has(product.id)}
-                  onPress={() => void toggleFavorite(product.id)}
-                  style={({ pressed }) => [
-                    styles.favoriteButton,
-                    favoriteProductIds.has(product.id) && styles.favoriteButtonActive,
-                    pressed && styles.favoriteButtonPressed,
-                    pendingProductIds.has(product.id) && styles.favoriteButtonDisabled,
-                  ]}
-                >
-                  {pendingProductIds.has(product.id) ? (
-                    <ActivityIndicator color="#c95f2b" size="small" />
-                  ) : (
-                    <Text
-                      style={
-                        favoriteProductIds.has(product.id)
-                          ? styles.favoriteIconActive
-                          : styles.favoriteIcon
-                      }
-                    >
-                      {favoriteProductIds.has(product.id) ? '♥' : '♡'}
-                    </Text>
-                  )}
-                </Pressable>
-              </View>
-              <Link asChild href={`/produit/${product.id}`}>
-                <Pressable
-                  accessibilityRole="link"
-                  style={styles.cardBody}
-                >
-                  <Text style={styles.cardTitle}>{product.titre}</Text>
-                  <Text style={styles.cardMeta}>
-                    {[product.nomEquipe, product.nomSaison].filter(Boolean).join(' · ') || 'Collection O’kit'}
-                  </Text>
-                  <View style={styles.cardFooter}>
-                    <Text style={styles.price}>{Number(product.prixTTC).toFixed(2)} €</Text>
-                    <Text style={product.enStock ? styles.inStock : styles.outOfStock}>
-                      {product.enStock ? 'En stock' : 'Indisponible'}
-                    </Text>
-                  </View>
-                </Pressable>
-              </Link>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.topbar}>
+          <View style={styles.brandRow}>
+            <Text style={styles.brand}>O’KIT</Text>
+            <View style={styles.brandPill}>
+              <Text style={styles.brandPillText}>FOOTBALL</Text>
             </View>
-          ))}
+          </View>
+          <View style={styles.topbarRight}>
+            <ThemeToggle />
+            <Pressable accessibilityRole="button" accessibilityLabel="Se déconnecter" onPress={() => void logout()} style={styles.iconBtn}>
+              <Feather name="log-out" size={18} color={couleurs.texte} />
+            </Pressable>
+          </View>
         </View>
-      ) : null}
-    </ScrollView>
+
+        <Pressable accessibilityRole="button" style={styles.search} onPress={() => router.navigate('/recherche' as Href)}>
+          <Feather name="search" size={18} color={couleurs.attenue} />
+          <Text style={styles.searchPlaceholder}>Rechercher un maillot de foot, club, pays…</Text>
+        </Pressable>
+
+        <Text style={styles.sectionEyebrow}>MAILLOTS DE FOOTBALL</Text>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillsRow}>
+          <CategoryPill label="Tous les maillots" active={selectedTeam === null} onPress={() => setSelectedTeam(null)} />
+          {teams.map((team) => (
+            <CategoryPill
+              key={team}
+              label={team}
+              active={selectedTeam === team}
+              onPress={() => setSelectedTeam(selectedTeam === team ? null : team)}
+            />
+          ))}
+        </ScrollView>
+
+        <View style={styles.filtersRow}>
+          <Pressable accessibilityRole="button" style={styles.filtersBtn} onPress={() => setFiltersExpanded((v) => !v)}>
+            <Feather name="sliders" size={14} color={couleurs.encre} />
+            <Text style={styles.filtersBtnText}>Filtres{activeFiltersCount ? ` · ${activeFiltersCount}` : ''}</Text>
+          </Pressable>
+          <Text style={styles.count}>
+            {displayedProducts.length} article{displayedProducts.length > 1 ? 's' : ''}
+          </Text>
+        </View>
+
+        {filtersExpanded ? (
+          <View style={styles.filterPanel}>
+            <FilterGroup
+              label="Marque"
+              values={brands}
+              selected={selectedBrand}
+              onSelect={(v) => setSelectedBrand(v)}
+              allLabel="Toutes"
+            />
+            <FilterGroup
+              label="Saison"
+              values={seasons}
+              selected={selectedSeason}
+              onSelect={(v) => setSelectedSeason(v)}
+              allLabel="Toutes"
+            />
+            <Text style={styles.filterLabel}>Tri</Text>
+            <View style={styles.chipsWrap}>
+              {PRICE_SORT_OPTIONS.map((option) => (
+                <Chip
+                  key={option.value}
+                  label={option.label}
+                  active={priceSort === option.value}
+                  onPress={() => setPriceSort(option.value)}
+                />
+              ))}
+            </View>
+            {activeFiltersCount > 0 ? (
+              <Pressable accessibilityRole="button" onPress={resetFilters} style={styles.resetBtn}>
+                <Text style={styles.resetText}>Réinitialiser</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {message ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>{message}</Text>
+          </View>
+        ) : null}
+
+        {state === 'loading' ? (
+          <View style={styles.statePanel}>
+            <ActivityIndicator color={couleurs.accent} />
+            <Text style={styles.stateText}>Chargement du catalogue…</Text>
+          </View>
+        ) : null}
+
+        {state === 'error' ? (
+          <View style={styles.statePanel}>
+            <Text style={styles.stateText}>{message}</Text>
+            <Pressable accessibilityRole="button" onPress={() => void loadProducts()} style={styles.retryBtn}>
+              <Text style={styles.retryText}>Réessayer</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {state === 'ready' && displayedProducts.length === 0 ? (
+          <View style={styles.statePanel}>
+            <Text style={styles.stateTitle}>Aucun maillot</Text>
+            <Text style={styles.stateText}>Aucun produit ne correspond pour le moment.</Text>
+          </View>
+        ) : null}
+
+        {state === 'ready' && displayedProducts.length > 0 ? (
+          <View style={styles.grid}>
+            {displayedProducts.map((product) => (
+              <View key={product.id} style={styles.gridItem}>
+                <ProductCard
+                  product={product}
+                  favorite={favoriteProductIds.has(product.id)}
+                  pending={pendingProductIds.has(product.id)}
+                  onToggleFavorite={() => void toggleFavorite(product.id)}
+                  stockLevel={stockLevels[product.id] ?? (product.enStock ? 'IN_STOCK' : 'OUT_OF_STOCK')}
+                  imageFailed={failedImages[product.id]}
+                  onImageError={() => setFailedImages((current) => ({ ...current, [product.id]: true }))}
+                />
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <TabBar />
+    </View>
+  );
+}
+
+function CategoryPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.catPill, active && styles.catPillActive]}>
+      <Text style={[styles.catPillText, active && styles.catPillTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function FilterGroup({
+  label,
+  values,
+  selected,
+  onSelect,
+  allLabel,
+}: {
+  label: string;
+  values: string[];
+  selected: string | null;
+  onSelect: (value: string | null) => void;
+  allLabel: string;
+}) {
+  if (values.length === 0) return null;
+  return (
+    <View style={styles.filterGroup}>
+      <Text style={styles.filterLabel}>{label}</Text>
+      <View style={styles.chipsWrap}>
+        <Chip label={allLabel} active={selected === null} onPress={() => onSelect(null)} />
+        {values.map((value) => (
+          <Chip key={value} label={value} active={selected === value} onPress={() => onSelect(selected === value ? null : value)} />
+        ))}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, backgroundColor: '#f5f0e8', padding: 24, gap: 20 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f0e8' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
-  eyebrow: { color: '#c95f2b', fontWeight: '800', letterSpacing: 2 },
-  title: { color: '#1f2925', fontSize: 38, fontWeight: '800' },
-  subtitle: { color: '#655f57', marginTop: 6 },
-  logout: { color: '#9f3e27', fontWeight: '700', paddingVertical: 8 },
-  navigation: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  cartLink: { backgroundColor: '#c95f2b', color: '#fff' },
-  cardBody: { gap: 8 },
-  navigationLink: { color: '#1f2925', fontWeight: '700', backgroundColor: '#fff', padding: 12, borderRadius: 10 },
-  statePanel: { backgroundColor: '#fff', borderRadius: 16, padding: 24, alignItems: 'center', gap: 12 },
-  stateTitle: { color: '#1f2925', fontSize: 20, fontWeight: '800' },
-  stateText: { color: '#655f57', textAlign: 'center' },
-  errorText: { color: '#9f3e27', textAlign: 'center' },
-  notice: { backgroundColor: '#fff1e8', borderRadius: 14, padding: 16, alignItems: 'center', gap: 8 },
-  noticeLink: { color: '#9f3e27', fontWeight: '800', textDecorationLine: 'underline' },
-  button: { backgroundColor: '#c95f2b', borderRadius: 10, paddingHorizontal: 18, paddingVertical: 12 },
-  buttonText: { color: '#fff', fontWeight: '800' },
-  grid: { gap: 14 },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 8 },
-  cardHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  cardBrand: { color: '#c95f2b', fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
-  favoriteButton: { alignItems: 'center', borderColor: '#d9cec0', borderRadius: 22, borderWidth: 1, height: 44, justifyContent: 'center', width: 44 },
-  favoriteButtonActive: { backgroundColor: '#fff0e8', borderColor: '#c95f2b' },
-  favoriteButtonPressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
-  favoriteButtonDisabled: { opacity: 0.55 },
-  favoriteIcon: { color: '#655f57', fontSize: 25, lineHeight: 29 },
-  favoriteIconActive: { color: '#c95f2b', fontSize: 23, lineHeight: 29 },
-  cardTitle: { color: '#1f2925', fontSize: 21, fontWeight: '800' },
-  cardMeta: { color: '#716a61' },
-  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
-  price: { color: '#1f2925', fontSize: 20, fontWeight: '800' },
-  inStock: { color: '#337357', fontWeight: '700' },
-  outOfStock: { color: '#9f3e27', fontWeight: '700' },
+  screen: { flex: 1, backgroundColor: couleurs.fond },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: couleurs.fond },
+  content: { padding: 16, gap: 14, paddingBottom: 24 },
+  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topbarRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brand: { color: couleurs.accent, fontSize: 24, fontWeight: '900', letterSpacing: 0.5 },
+  brandPill: { backgroundColor: couleurs.inputFond, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  brandPillText: { color: couleurs.attenue, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  iconBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: couleurs.inputFond, alignItems: 'center', justifyContent: 'center' },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: couleurs.inputFond,
+    borderRadius: 14, borderWidth: 1, borderColor: couleurs.bordure, paddingHorizontal: 14, minHeight: 50,
+  },
+  searchPlaceholder: { color: couleurs.attenue, fontSize: 14 },
+  sectionEyebrow: { color: couleurs.attenue, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, marginTop: 2 },
+  pillsRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  catPill: { backgroundColor: couleurs.inputFond, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, borderWidth: 1, borderColor: couleurs.bordure },
+  catPillActive: { backgroundColor: couleurs.accent, borderColor: couleurs.accent },
+  catPillText: { color: couleurs.texte, fontSize: 13, fontWeight: '800' },
+  catPillTextActive: { color: couleurs.accentTexte },
+  filtersRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  filtersBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: couleurs.inputFond, borderRadius: 10, borderWidth: 1, borderColor: couleurs.bordure, paddingHorizontal: 13, paddingVertical: 9 },
+  filtersBtnText: { color: couleurs.encre, fontSize: 13, fontWeight: '800' },
+  count: { color: couleurs.attenue, fontSize: 13, fontWeight: '700' },
+  filterPanel: { backgroundColor: couleurs.carte, borderRadius: 14, borderWidth: 1, borderColor: couleurs.bordure, padding: 14, gap: 10 },
+  filterGroup: { gap: 8 },
+  filterLabel: { color: couleurs.attenue, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8 },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { backgroundColor: couleurs.inputFond, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8, borderWidth: 1, borderColor: couleurs.bordure },
+  chipActive: { backgroundColor: couleurs.accent, borderColor: couleurs.accent },
+  chipText: { color: couleurs.texte, fontSize: 13, fontWeight: '700' },
+  chipTextActive: { color: couleurs.accentTexte },
+  resetBtn: { alignSelf: 'flex-start', paddingVertical: 4 },
+  resetText: { color: couleurs.accent, fontSize: 13, fontWeight: '800', textDecorationLine: 'underline' },
+  notice: { backgroundColor: couleurs.dangerFond, borderRadius: 12, padding: 14 },
+  noticeText: { color: couleurs.erreurTexte, fontSize: 13, lineHeight: 19 },
+  statePanel: { backgroundColor: couleurs.carte, borderRadius: 16, borderWidth: 1, borderColor: couleurs.bordure, padding: 24, alignItems: 'center', gap: 12 },
+  stateTitle: { color: couleurs.encre, fontSize: 18, fontWeight: '800' },
+  stateText: { color: couleurs.attenue, fontSize: 14, textAlign: 'center' },
+  retryBtn: { backgroundColor: couleurs.accent, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12 },
+  retryText: { color: couleurs.accentTexte, fontSize: 14, fontWeight: '800' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
+  gridItem: { width: '48%' },
 });

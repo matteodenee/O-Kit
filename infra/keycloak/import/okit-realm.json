@@ -5,20 +5,11 @@
   "sslRequired": "external",
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
-  "resetPasswordAllowed": true,
+  "resetPasswordAllowed": false,
   "rememberMe": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "verifyEmail": false,
-  "smtpServer": {
-    "host": "mailpit",
-    "port": "1025",
-    "from": "noreply@okit.local",
-    "fromDisplayName": "O'kit",
-    "auth": "false",
-    "starttls": "false",
-    "ssl": "false"
-  },
   "roles": {
     "realm": [
       {
@@ -135,7 +126,7 @@
       "publicClient": false,
       "bearerOnly": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "ms-commande-dev-secret",
+      "secret": "${OKIT_MS_COMMANDE_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,

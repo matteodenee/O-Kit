@@ -130,6 +130,13 @@ npm run typecheck
 Le guide complet, notamment pour Android, Keycloak et les scénarios BUYER et
 SELLER, se trouve dans [`README_DEVELOPPEUR.md`](README_DEVELOPPEUR.md).
 
+## Rapport data + IA
+
+Le rapport d'une page (choix techniques, modèle de profilage, mesures
+avant/après) est dans [`bench/RAPPORT.md`](bench/RAPPORT.md).
+Les mesures détaillées et le script de reproduction sont dans
+[`bench/RESULTATS.md`](bench/RESULTATS.md) et `bench/run_bench.sh`.
+
 ## Documentation
 
 - [`user-service`](backend/ms-utilisateur/README.md)
@@ -143,7 +150,7 @@ SELLER, se trouve dans [`README_DEVELOPPEUR.md`](README_DEVELOPPEUR.md).
 - [Gestion des adresses](docs/functional/user-addresses.md)
 - [Décisions d'architecture](docs/decisions/)
 - [Contrat et démonstration MCP](docs/api/mcp-service.md)
-- [Architecture MCP](docs/decisions/0011-mcp-interface.md)
+- [Architecture MCP](docs/decisions/0012-mcp-interface.md)
 
 Les fichiers `.env`, mots de passe, tokens, kubeconfigs et autres secrets ne
 doivent jamais être versionnés. Ne pas utiliser `docker compose down --volumes`

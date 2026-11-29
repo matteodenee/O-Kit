@@ -8,13 +8,11 @@ import com.okit.commande.api.dto.Requetes.ValiderCommande;
 import com.okit.commande.client.CatalogueClient;
 import com.okit.commande.client.CatalogueClient.ProduitCatalogue;
 import com.okit.commande.client.PaiementClient;
-import com.okit.commande.client.PaiementClient.ResultatPaiement;
 import com.okit.commande.client.StockClient;
 import com.okit.commande.client.StockClient.LigneStock;
 import com.okit.commande.config.CommandeProperties;
 import com.okit.commande.domain.exception.EtatInvalideException;
 import com.okit.commande.domain.exception.NotFoundException;
-import com.okit.commande.domain.exception.PaiementRefuseException;
 import com.okit.commande.domain.exception.RequeteInvalideException;
 import com.okit.commande.domain.exception.StockInsuffisantException;
 import com.okit.commande.persistence.entity.AdresseLivraison;
@@ -51,7 +49,7 @@ public class CommandeService {
     private final CommandeRepository commandeRepository;
     private final CatalogueClient catalogueClient;
     private final StockClient stockClient;
-    private final PaiementClient paiementClient;
+    private final PaiementClient paiementClient;   // remboursements lors des annulations (REST)
     private final TransactionTemplate transaction;
     private final CommandeProperties props;
 
@@ -105,39 +103,56 @@ public class CommandeService {
                     "Le prix d'au moins un article a changé : vérifiez le nouveau total de votre panier puis validez à nouveau");
         }
 
-        // 2. Payer
-        ResultatPaiement paiement = paiementClient.payer(prep.idCommande(), idUtilisateur, prep.totalTtc());
-        if (!paiement.accepte()) {
-            throw new PaiementRefuseException("Paiement refusé");
-        }
-
-        // 3. Décrémenter le stock (ORDER_PAID)
+        // 2. Réserver le stock (décrément à la validation ; libéré si le paiement échoue).
         try {
             stockClient.decrementer(prep.reference(), prep.lignes());
         } catch (StockInsuffisantException e) {
-            // Rien n'a été décrémenté (tout ou rien) : on rembourse simplement
-            paiementClient.rembourser(paiement.idTransaction(), prep.totalTtc());
+            // Rien n'a été décrémenté (tout ou rien) : le panier est conservé.
             throw e;
         } catch (RuntimeException e) {
-            log.error("Décrément incertain pour {} (stock injoignable) : remboursement, à vérifier manuellement",
-                    prep.reference(), e);
-            paiementClient.rembourser(paiement.idTransaction(), prep.totalTtc());
+            log.error("Décrément incertain pour {} (stock injoignable), à vérifier manuellement", prep.reference(), e);
             throw e;
         }
 
-        // 4. Confirmer
+        // 3. Commande EN ATTENTE DE PAIEMENT : l'app paie via Stripe, le webhook confirmera (événement).
         return transaction.execute(status -> {
             Commande commande = commandeRepository.findById(prep.idCommande()).orElseThrow();
             if (!Objects.equals(commande.getVersion(), prep.version())) {
-                // Le panier a été modifié pendant le paiement : on défait tout
+                // Le panier a été modifié pendant la validation : on libère le stock réservé.
                 stockClient.liberer(prep.reference(), prep.lignes());
-                paiementClient.rembourser(paiement.idTransaction(), prep.totalTtc());
                 throw new EtatInvalideException("Le panier a été modifié pendant la validation, réessayez");
             }
-            commande.changerStatut(StatutCommande.CONFIRMEE);
+            commande.changerStatut(StatutCommande.EN_ATTENTE_PAIEMENT);
             commande.setDateCommande(Instant.now());
-            commande.setIdTransaction(paiement.idTransaction());
             return CommandeDto.from(commande);
+        });
+    }
+
+    // ================================================================= PAIEMENT (événements)
+
+    /** Paiement réussi (événement ms-paiement) : EN_ATTENTE_PAIEMENT -> CONFIRMEE. Idempotent. */
+    public void confirmerPaiement(Long idCommande, String idTransaction) {
+        transaction.executeWithoutResult(status -> {
+            Commande commande = commandeRepository.findById(idCommande).orElse(null);
+            if (commande == null || commande.getStatut() != StatutCommande.EN_ATTENTE_PAIEMENT) {
+                return; // inconnue ou déjà traitée : on ignore
+            }
+            commande.changerStatut(StatutCommande.CONFIRMEE);
+            commande.setIdTransaction(idTransaction);
+            log.info("Commande {} confirmée (paiement {})", idCommande, idTransaction);
+        });
+    }
+
+    /** Paiement échoué (événement ms-paiement) : EN_ATTENTE_PAIEMENT -> ANNULEE + stock libéré. */
+    public void annulerPourPaiementEchoue(Long idCommande) {
+        transaction.executeWithoutResult(status -> {
+            Commande commande = commandeRepository.findById(idCommande).orElse(null);
+            if (commande == null || commande.getStatut() != StatutCommande.EN_ATTENTE_PAIEMENT) {
+                return;
+            }
+            stockClient.liberer(commande.getReferenceStock(), versLignesStock(commande.lignesActives()));
+            commande.changerStatut(StatutCommande.ANNULEE);
+            log.info("Commande {} annulée (paiement échoué), stock libéré", idCommande);
         });
     }
 

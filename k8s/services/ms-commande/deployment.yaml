@@ -59,6 +59,11 @@ spec:
                 secretKeyRef:
                   name: ms-commande-secrets
                   key: stock-client-secret
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-secret
+                  key: rabbitmq-password
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

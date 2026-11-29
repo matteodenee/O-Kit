@@ -11,6 +11,7 @@ import com.okit.catalogue.dto.ProduitSummaryDto;
 import com.okit.catalogue.dto.ProduitUpdateInputDto;
 import com.okit.catalogue.dto.SaisonDto;
 import com.okit.catalogue.dto.StockStatusUpdateDto;
+import com.okit.catalogue.dto.TauxTvaDto;
 import com.okit.catalogue.dto.VarianteDto;
 import com.okit.catalogue.entities.EquipeType;
 import com.okit.catalogue.entities.ProduitStatut;
@@ -483,12 +484,13 @@ class ProduitControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/products/filters : retourne 200 OK avec marques, saisons et équipes")
+    @DisplayName("GET /api/v1/products/filters : retourne 200 OK avec marques, saisons, équipes et tauxTva")
     void shouldReturnAvailableFilters() throws Exception {
         CatalogueFiltersDto filtersDto = new CatalogueFiltersDto(
                 List.of(new MarqueDto(1L, "Adidas", null), new MarqueDto(2L, "Nike", null)),
                 List.of(new SaisonDto(1L, "2024"), new SaisonDto(2L, "2025/2026")),
-                List.of(new EquipeDto(1L, "Paris Saint-Germain", null, EquipeType.CLUB))
+                List.of(new EquipeDto(1L, "Paris Saint-Germain", null, EquipeType.CLUB)),
+                List.of(new TauxTvaDto(1L, new BigDecimal("5.50")), new TauxTvaDto(2L, new BigDecimal("20.00")))
         );
         when(produitService.getAvailableFilters()).thenReturn(filtersDto);
 
@@ -500,7 +502,12 @@ class ProduitControllerTest {
                 .andExpect(jsonPath("$.saisons", hasSize(2)))
                 .andExpect(jsonPath("$.saisons[1].nom", is("2025/2026")))
                 .andExpect(jsonPath("$.equipes", hasSize(1)))
-                .andExpect(jsonPath("$.equipes[0].nom", is("Paris Saint-Germain")));
+                .andExpect(jsonPath("$.equipes[0].nom", is("Paris Saint-Germain")))
+                .andExpect(jsonPath("$.tauxTva", hasSize(2)))
+                .andExpect(jsonPath("$.tauxTva[0].idTauxTva", is(1)))
+                .andExpect(jsonPath("$.tauxTva[0].taux", is(5.50)))
+                .andExpect(jsonPath("$.tauxTva[1].idTauxTva", is(2)))
+                .andExpect(jsonPath("$.tauxTva[1].taux", is(20.00)));
     }
 
     @Test

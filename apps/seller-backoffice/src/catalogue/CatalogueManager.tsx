@@ -1,10 +1,14 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+  type CatalogueReferences,
   type CatalogueRequest,
   type ProductDetail,
   type ProductStatus,
   type ProductSummary,
+  type Taille,
+  createProduct,
+  getCatalogueReferences,
   getProduct,
   listAllProducts,
   updateProduct,
@@ -15,6 +19,8 @@ type CatalogueManagerProps = {
 };
 
 type PriceSort = 'default' | 'prix_asc' | 'prix_desc';
+
+const ALL_SIZES: Taille[] = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 
 type ProductForm = {
   couleursPrincipales: string;
@@ -27,6 +33,52 @@ type ProductForm = {
   statut: ProductStatus;
   titre: string;
 };
+
+type CreateProductForm = ProductForm & {
+  idEquipe: string;
+  idMarque: string;
+  idSaison: string;
+  idTauxTVA: string;
+  tailles: Taille[];
+};
+
+function createEmptyProductForm(references: CatalogueReferences | null): CreateProductForm {
+  const vatRates = references?.tauxTva ?? [];
+  const defaultVatId = vatRates.length === 1
+    ? String(vatRates[0].idTauxTva)
+    : '';
+  return {
+    couleursPrincipales: '',
+    description: '',
+    estFlocable: true,
+    idEquipe: '',
+    idMarque: '',
+    idSaison: '',
+    idTauxTVA: defaultVatId,
+    impactEnvi: '',
+    photoUrl: '',
+    poids: '',
+    prixDeBase: '',
+    statut: 'ACTIF',
+    tailles: [...ALL_SIZES],
+    titre: '',
+  };
+}
+
+function validateCommonFields(form: ProductForm): { price: number; weight: number | undefined } | string {
+  if (!form.titre.trim()) {
+    return 'Le titre est obligatoire.';
+  }
+  const price = Number(form.prixDeBase);
+  if (!Number.isFinite(price) || price <= 0) {
+    return 'Le prix HT doit être strictement supérieur à zéro.';
+  }
+  const weight = form.poids === '' ? undefined : Number(form.poids);
+  if (weight !== undefined && (!Number.isFinite(weight) || weight <= 0)) {
+    return 'Le poids doit être strictement supérieur à zéro.';
+  }
+  return { price, weight };
+}
 
 function formFromProduct(product: ProductDetail): ProductForm {
   return {
@@ -61,8 +113,11 @@ function uniqueSorted(values: (string | null | undefined)[]): string[] {
 
 export default function CatalogueManager({ request }: CatalogueManagerProps) {
   const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [references, setReferences] = useState<CatalogueReferences | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
   const [form, setForm] = useState<ProductForm | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [createForm, setCreateForm] = useState<CreateProductForm>(() => createEmptyProductForm(null));
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'TOUS' | ProductStatus>('TOUS');
   const [stockFilter, setStockFilter] = useState<'TOUS' | 'EN_STOCK' | 'RUPTURE'>('TOUS');
@@ -78,6 +133,21 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const loadReferences = useCallback(async () => {
+    try {
+      const loadedReferences = await getCatalogueReferences(request);
+      const vatRates = loadedReferences.tauxTva ?? [];
+      setReferences(loadedReferences);
+      setCreateForm((current) => (
+        current.idTauxTVA === '' && vatRates.length === 1
+          ? { ...current, idTauxTVA: String(vatRates[0].idTauxTva) }
+          : current
+      ));
+    } catch (loadError) {
+      setError((current) => current ?? (loadError instanceof Error ? loadError.message : 'Chargement des référentiels impossible.'));
+    }
+  }, [request]);
+
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -91,12 +161,25 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
     }
   }, [request]);
 
+  const refreshCatalogue = useCallback(async () => {
+    await Promise.all([loadProducts(), loadReferences()]);
+  }, [loadProducts, loadReferences]);
+
   useEffect(() => {
     let active = true;
-    listAllProducts(request)
-      .then((loadedProducts) => {
+    Promise.all([listAllProducts(request), getCatalogueReferences(request)])
+      .then(([loadedProducts, loadedReferences]) => {
         if (active) {
+          const vatRates = loadedReferences.tauxTva ?? [];
           setProducts(loadedProducts);
+          setReferences(loadedReferences);
+          if (vatRates.length === 1) {
+            setCreateForm((current) => (
+              current.idTauxTVA === ''
+                ? { ...current, idTauxTVA: String(vatRates[0].idTauxTva) }
+                : current
+            ));
+          }
           setFailedImages({});
         }
       })
@@ -162,6 +245,7 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
   }, [brandFilter, priceSort, products, search, seasonFilter, statusFilter, stockFilter, teamFilter]);
 
   async function selectProduct(id: number) {
+    setIsCreating(false);
     setDetailLoading(true);
     setError(null);
     setSuccess(null);
@@ -177,22 +261,100 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
     }
   }
 
+  function startCreateProduct() {
+    setIsCreating(true);
+    setSelectedProduct(null);
+    setForm(null);
+    setCreateForm(createEmptyProductForm(references));
+    setError(null);
+    setSuccess(null);
+    setPreviewFailed(false);
+  }
+
+  function cancelCreateProduct() {
+    setIsCreating(false);
+    setError(null);
+    setPreviewFailed(false);
+  }
+
+  function toggleCreateSize(size: Taille) {
+    setCreateForm((current) => {
+      const exists = current.tailles.includes(size);
+      const nextTailles = exists
+        ? current.tailles.filter((item) => item !== size)
+        : ALL_SIZES.filter((item) => item === size || current.tailles.includes(item));
+      return { ...current, tailles: nextTailles };
+    });
+  }
+
+  async function handleCreateProduct(event: FormEvent) {
+    event.preventDefault();
+
+    const validation = validateCommonFields(createForm);
+    if (typeof validation === 'string') {
+      setError(validation);
+      return;
+    }
+
+    const brandId = Number(createForm.idMarque);
+    const seasonId = Number(createForm.idSaison);
+    const vatId = Number(createForm.idTauxTVA);
+    if (!createForm.idMarque || !Number.isInteger(brandId) || brandId <= 0) {
+      setError('La marque est obligatoire.');
+      return;
+    }
+    if (!createForm.idSaison || !Number.isInteger(seasonId) || seasonId <= 0) {
+      setError('La saison est obligatoire.');
+      return;
+    }
+    if (!createForm.idTauxTVA || !Number.isInteger(vatId) || vatId <= 0) {
+      setError('Le taux de TVA est obligatoire.');
+      return;
+    }
+
+    const teamId = createForm.idEquipe ? Number(createForm.idEquipe) : undefined;
+    const trimmedPhotoUrl = createForm.photoUrl.trim();
+
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const created = await createProduct(request, {
+        couleursPrincipales: createForm.couleursPrincipales,
+        description: createForm.description,
+        estFlocable: createForm.estFlocable,
+        ...(teamId !== undefined && Number.isInteger(teamId) && teamId > 0 ? { idEquipe: teamId } : {}),
+        idMarque: brandId,
+        idSaison: seasonId,
+        idTauxTVA: vatId,
+        impactEnvi: createForm.impactEnvi,
+        ...(trimmedPhotoUrl ? { photoUrl: trimmedPhotoUrl } : {}),
+        ...(validation.weight === undefined ? {} : { poids: validation.weight }),
+        prixDeBase: validation.price,
+        statut: createForm.statut,
+        ...(createForm.tailles.length > 0 ? { tailles: createForm.tailles } : {}),
+        titre: createForm.titre.trim(),
+      });
+      await loadProducts();
+      setIsCreating(false);
+      setSelectedProduct(created);
+      setForm(formFromProduct(created));
+      setPreviewFailed(false);
+      setSuccess('Produit créé avec succès.');
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Création impossible.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveProduct(event: FormEvent) {
     event.preventDefault();
     if (!selectedProduct || !form) return;
 
-    const price = Number(form.prixDeBase);
-    const weight = form.poids === '' ? undefined : Number(form.poids);
-    if (!form.titre.trim()) {
-      setError('Le titre est obligatoire.');
-      return;
-    }
-    if (!Number.isFinite(price) || price <= 0) {
-      setError('Le prix HT doit être strictement supérieur à zéro.');
-      return;
-    }
-    if (weight !== undefined && (!Number.isFinite(weight) || weight <= 0)) {
-      setError('Le poids doit être strictement supérieur à zéro.');
+    const validation = validateCommonFields(form);
+    if (typeof validation === 'string') {
+      setError(validation);
       return;
     }
 
@@ -210,8 +372,8 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
         estFlocable: form.estFlocable,
         impactEnvi: form.impactEnvi,
         ...(shouldIncludePhotoUrl ? { photoUrl: trimmedPhotoUrl } : {}),
-        ...(weight === undefined ? {} : { poids: weight }),
-        prixDeBase: price,
+        ...(validation.weight === undefined ? {} : { poids: validation.weight }),
+        prixDeBase: validation.price,
         statut: form.statut,
         titre: form.titre.trim(),
       });
@@ -227,8 +389,14 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
     }
   }
 
-  const previewUrl = form?.photoUrl.trim() ?? '';
+  const previewUrl = (isCreating ? createForm.photoUrl : form?.photoUrl ?? '').trim();
   const showPreviewImage = Boolean(previewUrl) && !previewFailed;
+  const brandList = references?.marques ?? [];
+  const seasonList = references?.saisons ?? [];
+  const teamList = references?.equipes ?? [];
+  const vatRateList = references?.tauxTva ?? [];
+  const selectedCreateBrand = brandList.find((brand) => String(brand.idMarque) === createForm.idMarque);
+  const selectedCreateTeam = teamList.find((team) => String(team.idEquipe) === createForm.idEquipe);
 
   return (
     <section className="catalogue-page" aria-labelledby="catalogue-title">
@@ -238,15 +406,15 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
           <h1 id="catalogue-title">Catalogue produits</h1>
           <p>{products.length} produit{products.length > 1 ? 's' : ''} chargé{products.length > 1 ? 's' : ''}</p>
         </div>
-        <button className="compact-button" type="button" onClick={() => void loadProducts()} disabled={loading}>
-          Actualiser
-        </button>
+        <div className="catalogue-header-actions">
+          <button className="primary-action" type="button" onClick={startCreateProduct} disabled={loading || saving}>
+            Nouveau produit
+          </button>
+          <button className="compact-button" type="button" onClick={() => void refreshCatalogue()} disabled={loading}>
+            Actualiser
+          </button>
+        </div>
       </header>
-
-      <aside className="catalogue-limit" role="note">
-        <strong>Création en attente des référentiels Catalogue.</strong>
-        <span> L’API ne permet pas encore de lister les marques, saisons, équipes et taux de TVA nécessaires.</span>
-      </aside>
 
       {error && <p className="alert error" role="alert">{error}</p>}
       {success && <p className="alert success" role="status">{success}</p>}
@@ -388,6 +556,207 @@ export default function CatalogueManager({ request }: CatalogueManagerProps) {
         <aside className="product-editor">
           {detailLoading ? (
             <div className="catalogue-state" aria-busy="true"><div className="loader" />Chargement du produit…</div>
+          ) : isCreating ? (
+            <form onSubmit={handleCreateProduct}>
+              <div className="editor-heading">
+                <div><p className="eyebrow">NOUVEAU PRODUIT</p><h2>Ajouter un maillot</h2></div>
+                <button className="close-button" type="button" aria-label="Fermer la création" onClick={cancelCreateProduct}>×</button>
+              </div>
+
+              {references !== null && vatRateList.length === 0 && (
+                <p className="alert error" role="alert">
+                  Aucun taux de TVA disponible : vérifiez que le service Catalogue est bien à jour.
+                </p>
+              )}
+
+              <div className="product-preview">
+                {showPreviewImage ? (
+                  <img
+                    src={previewUrl}
+                    alt={createForm.titre || 'Aperçu du nouveau maillot'}
+                    className="product-preview-img"
+                    onError={() => setPreviewFailed(true)}
+                  />
+                ) : (
+                  <div className="product-preview-fallback">
+                    <strong>{(selectedCreateTeam?.nom ?? selectedCreateBrand?.nomMarque ?? 'O’KIT').toUpperCase()}</strong>
+                    <span>Aucune image renseignée</span>
+                  </div>
+                )}
+              </div>
+
+              <label>
+                <span>Titre *</span>
+                <input
+                  required
+                  value={createForm.titre}
+                  onChange={(event) => setCreateForm({ ...createForm, titre: event.target.value })}
+                />
+              </label>
+
+              <div className="form-row">
+                <label>
+                  <span>Marque *</span>
+                  <select
+                    required
+                    value={createForm.idMarque}
+                    onChange={(event) => setCreateForm({ ...createForm, idMarque: event.target.value })}
+                  >
+                    <option value="">Sélectionner…</option>
+                    {brandList.map((brand) => (
+                      <option key={brand.idMarque} value={brand.idMarque}>{brand.nomMarque}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Saison *</span>
+                  <select
+                    required
+                    value={createForm.idSaison}
+                    onChange={(event) => setCreateForm({ ...createForm, idSaison: event.target.value })}
+                  >
+                    <option value="">Sélectionner…</option>
+                    {seasonList.map((season) => (
+                      <option key={season.idSaison} value={season.idSaison}>{season.nom}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="form-row">
+                <label>
+                  <span>Taux de TVA *</span>
+                  <select
+                    required
+                    value={createForm.idTauxTVA}
+                    onChange={(event) => setCreateForm({ ...createForm, idTauxTVA: event.target.value })}
+                  >
+                    <option value="">Sélectionner…</option>
+                    {vatRateList.map((rate) => (
+                      <option key={rate.idTauxTva} value={rate.idTauxTva}>{rate.taux} %</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Équipe / Club</span>
+                  <select
+                    value={createForm.idEquipe}
+                    onChange={(event) => setCreateForm({ ...createForm, idEquipe: event.target.value })}
+                  >
+                    <option value="">Aucune équipe</option>
+                    {teamList.map((team) => (
+                      <option key={team.idEquipe} value={team.idEquipe}>{team.nom}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                <span>Image du maillot (URL ou data-URI)</span>
+                <input
+                  placeholder="https://… ou data:image/png;base64,…"
+                  value={createForm.photoUrl}
+                  onChange={(event) => {
+                    setPreviewFailed(false);
+                    setCreateForm({ ...createForm, photoUrl: event.target.value });
+                  }}
+                />
+              </label>
+
+              <label>
+                <span>Description</span>
+                <textarea
+                  rows={4}
+                  value={createForm.description}
+                  onChange={(event) => setCreateForm({ ...createForm, description: event.target.value })}
+                />
+              </label>
+
+              <div className="form-row">
+                <label>
+                  <span>Prix HT (€) *</span>
+                  <input
+                    required
+                    min="0.01"
+                    step="0.01"
+                    type="number"
+                    value={createForm.prixDeBase}
+                    onChange={(event) => setCreateForm({ ...createForm, prixDeBase: event.target.value })}
+                  />
+                </label>
+                <label>
+                  <span>Poids (kg)</span>
+                  <input
+                    min="0.001"
+                    step="0.001"
+                    type="number"
+                    value={createForm.poids}
+                    onChange={(event) => setCreateForm({ ...createForm, poids: event.target.value })}
+                  />
+                </label>
+              </div>
+
+              <label>
+                <span>Couleurs principales</span>
+                <input
+                  value={createForm.couleursPrincipales}
+                  onChange={(event) => setCreateForm({ ...createForm, couleursPrincipales: event.target.value })}
+                />
+              </label>
+
+              <label>
+                <span>Impact environnemental</span>
+                <input
+                  value={createForm.impactEnvi}
+                  onChange={(event) => setCreateForm({ ...createForm, impactEnvi: event.target.value })}
+                />
+              </label>
+
+              <div className="form-row">
+                <label>
+                  <span>Statut</span>
+                  <select
+                    value={createForm.statut}
+                    onChange={(event) => setCreateForm({ ...createForm, statut: event.target.value as ProductStatus })}
+                  >
+                    <option value="ACTIF">Actif</option>
+                    <option value="DESACTIVE">Désactivé</option>
+                  </select>
+                </label>
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={createForm.estFlocable}
+                    onChange={(event) => setCreateForm({ ...createForm, estFlocable: event.target.checked })}
+                  />
+                  <span>Flocable</span>
+                </label>
+              </div>
+
+              <fieldset className="size-fieldset">
+                <legend>Tailles disponibles</legend>
+                <div className="size-grid">
+                  {ALL_SIZES.map((size) => {
+                    const checked = createForm.tailles.includes(size);
+                    return (
+                      <label className={checked ? 'size-chip checked' : 'size-chip'} key={size}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCreateSize(size)}
+                        />
+                        <span>{size}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="editor-actions">
+                <button className="secondary-action" disabled={saving} type="button" onClick={cancelCreateProduct}>Annuler</button>
+                <button className="primary-action" disabled={saving} type="submit">{saving ? 'Création…' : 'Créer le produit'}</button>
+              </div>
+            </form>
           ) : !selectedProduct || !form ? (
             <div className="empty-editor">
               <p className="eyebrow">FICHE PRODUIT</p>

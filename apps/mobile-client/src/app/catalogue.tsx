@@ -257,62 +257,15 @@ export default function CatalogueScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.eyebrow}>O’KIT</Text>
-          <Text style={styles.title}>Catalogue</Text>
-          <Text style={styles.subtitle}>Les maillots disponibles pour ton équipe.</Text>
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => void logout()}>
-          <Text style={styles.logout}>Déconnexion</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.navigation}>
-        <Link href="/?profile=1" style={styles.navigationLink}>
-          Mon profil
-        </Link>
-        <Link href="/addresses" style={styles.navigationLink}>
-          Mes adresses
-        </Link>
-        <Link href="/wishlist" style={styles.navigationLink}>
-          Mes favoris
-        </Link>
-        <Link href="/commandes" style={styles.navigationLink}>
-          Mes commandes
-        </Link>
-        <Link href="/assistant" style={styles.navigationLink}>
-          Assistant
-        </Link>
-        <Link href="/panier" style={[styles.navigationLink, styles.cartLink]}>
-          Mon panier
-        </Link>
-      </View>
-
-      {message && state === 'ready' ? (
-        <View style={styles.notice}>
-          <Text style={styles.errorText}>{message}</Text>
-          {message.includes('profil') ? (
-            <Link href="/?profile=1" style={styles.noticeLink}>
-              Compléter mon profil
-            </Link>
-          ) : null}
-        </View>
-      ) : null}
-
-      {state === 'loading' ? (
-        <View style={styles.statePanel}>
-          <ActivityIndicator color="#c95f2b" />
-          <Text style={styles.stateText}>Chargement du catalogue…</Text>
-        </View>
-      ) : null}
-
-      {state === 'error' ? (
-        <View style={styles.statePanel}>
-          <Text style={styles.errorText}>{message}</Text>
-          <Pressable accessibilityRole="button" onPress={() => void loadProducts()} style={styles.button}>
-            <Text style={styles.buttonText}>Réessayer</Text>
+      <ScrollView contentContainerStyle={styles.page}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>O’KIT</Text>
+            <Text style={styles.title}>Catalogue</Text>
+            <Text style={styles.subtitle}>Les maillots disponibles pour ton équipe.</Text>
+          </View>
+          <Pressable accessibilityRole="button" onPress={() => void logout()}>
+            <Text style={styles.logout}>Déconnexion</Text>
           </Pressable>
         </View>
 
@@ -328,6 +281,9 @@ export default function CatalogueScreen() {
           </Link>
           <Link href="/commandes" style={styles.navigationLink}>
             Mes commandes
+          </Link>
+          <Link href="/assistant" style={styles.navigationLink}>
+            Assistant
           </Link>
           <Link href="/panier" style={[styles.navigationLink, styles.cartLink]}>
             Mon panier

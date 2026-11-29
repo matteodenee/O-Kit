@@ -15,4 +15,3 @@ data:
   SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/okit_catalogue
   SPRING_JPA_HIBERNATE_DDL_AUTO: update
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
-  RABBITMQ_PORT: "5672"

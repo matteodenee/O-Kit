@@ -1,0 +1,46 @@
+server:
+  port: ${SERVER_PORT:8086}
+  shutdown: graceful
+
+spring:
+  application:
+    name: ms-recommandation
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  datasource:
+    # Aucune valeur par défaut : le mot de passe doit être fourni par
+    # l'environnement (RECO_DB_PASSWORD) et n'est jamais versionné.
+    url: ${RECO_DB_URL:jdbc:postgresql://localhost:5432/okit_reco}
+    username: ${RECO_DB_USERNAME:okit_reco_ro}
+    password: ${RECO_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${RECO_DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 5000
+      read-only: true
+
+  # Le schéma est créé par data-pipeline/sql/init-reco.sql, jamais par le service.
+  sql:
+    init:
+      mode: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # La readiness inclut la base : sans RECO_DB_PASSWORD valide, le pod
+        # n'est jamais prêt et Kubernetes ne lui envoie aucun trafic.
+        readiness:
+          include: readinessState,db
+
+logging:
+  level:
+    com.okit.recommandation: INFO

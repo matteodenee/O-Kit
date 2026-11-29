@@ -9,6 +9,7 @@ import { getStockStatuses, StockStatus } from '../../api/stock';
 import { addWishlistProduct, listWishlist, removeWishlistProduct } from '../../api/wishlist';
 import { useAuth } from '../../auth/AuthProvider';
 import { couleurs, formatPrix, prixTtc, ui } from '../../commande/ui';
+import { RecommandationsSection } from '../../catalogue/RecommandationsSection';
 import { TabBar } from '../../components/TabBar';
 import { useBadges } from '../../state/BadgesProvider';
 
@@ -300,6 +301,8 @@ export default function ProduitScreen() {
                 <Text style={ui.noticeErrorText}>{actionError}</Text>
               </View>
             ) : null}
+
+            <RecommandationsSection productId={produit.id} />
           </View>
         ) : null}
       </ScrollView>

@@ -40,6 +40,7 @@ k8s-lint:
     - kubectl kustomize k8s/services/ms-commande/
     - kubectl kustomize k8s/services/ms-paiement/
     - kubectl kustomize k8s/services/ms-stock/
+    - kubectl kustomize k8s/services/ms-recommandation/
     - kubectl kustomize k8s/services/backoffice/
     - kubectl kustomize infra/kubernetes/gateway/
     - kubectl kustomize infra/keycloak/
@@ -238,6 +239,33 @@ test:ms-stock:
       changes:
         - backend/ms-stock/**/*
 
+test:ms-recommandation:
+  stage: test
+  image: maven:3.9.11-eclipse-temurin-21-alpine
+  script:
+    - cd backend/ms-recommandation
+    - mvn --batch-mode clean test
+  artifacts:
+    when: always
+    reports:
+      junit: backend/ms-recommandation/target/surefire-reports/TEST-*.xml
+    paths:
+      - backend/ms-recommandation/target/surefire-reports/
+    expire_in: 1 week
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - backend/ms-recommandation/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-recommandation/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - backend/ms-recommandation/**/*
+        - .gitlab-ci.yml
+
 .build-user-stack-image:
   stage: build
   image: docker:27.3.1
@@ -304,6 +332,29 @@ build:ms-stock:
         - backend/ms-stock/**/*
         - k8s/services/ms-stock/**/*
 
+build:ms-recommandation:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/ms-recommandation
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-recommandation
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-recommandation/**/*
+        - k8s/services/ms-recommandation/**/*
+        - .gitlab-ci.yml
+
 build:ms-paiement:
   stage: build
   image: docker:27.3.1
@@ -349,6 +400,29 @@ build:ms-catalogue:
       changes:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
+
+build:ms-commande:
+  stage: build
+  image: docker:27.3.1
+  services:
+    - name: docker:27.3.1-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE: $CI_REGISTRY_IMAGE/ms-commande
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --pull -t "$IMAGE:$CI_COMMIT_SHORT_SHA" backend/ms-commande
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-commande/**/*
+        - k8s/services/ms-commande/**/*
 
 build:backoffice:
   stage: build
@@ -442,6 +516,29 @@ scan:ms-catalogue:
       changes:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
+
+scan:ms-commande:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.58.1
+    entrypoint: [""]
+  needs: ["build:ms-commande"]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_CACHE_DIR: .trivycache/
+  cache:
+    key: trivy-db
+    paths:
+      - .trivycache/
+  script:
+    - trivy image --timeout 15m --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/ms-commande:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-commande/**/*
+        - k8s/services/ms-commande/**/*
 
 deploy:user-stack:
   stage: deploy
@@ -580,6 +677,40 @@ deploy:ms-catalogue:
         - backend/ms-catalogue/**/*
         - k8s/services/ms-catalogue/**/*
 
+deploy:ms-commande:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs: ["scan:ms-commande"]
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecté que dans le workspace du job, jamais commité
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-commande/kustomization.yaml'
+    - kubectl kustomize k8s/services/ms-commande/ > /tmp/ms-commande.yaml
+    - kubectl apply --dry-run=server -f /tmp/ms-commande.yaml
+    - kubectl apply -f /tmp/ms-commande.yaml
+    - kubectl rollout status deploy/ms-commande --timeout=5m
+  environment:
+    name: polytech-dams5-07
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-commande/**/*
+        - k8s/services/ms-commande/**/*
+
 deploy:backoffice:
   stage: deploy
   image:
@@ -615,3 +746,39 @@ deploy:backoffice:
       changes:
         - apps/seller-backoffice/**/*
         - k8s/services/backoffice/**/*
+        - .gitlab-ci.yml
+
+deploy:ms-recommandation:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  needs:
+    - build:ms-recommandation
+  script:
+    - mkdir -p ~/.kube
+    - |
+      if [ -n "$KUBECONFIG" ] && [ -f "$KUBECONFIG" ]; then
+        cp "$KUBECONFIG" ~/.kube/config
+      elif [ -n "$KUBE_CONFIG" ]; then
+        echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+      else
+        echo "Erreur: variable KUBECONFIG (fichier) ou KUBE_CONFIG (base64) requise"
+        exit 1
+      fi
+    - chmod 600 ~/.kube/config
+    - kubectl config set-context --current --namespace=polytech-dams5-07
+    # Le tag n'est injecté que dans le workspace du job, jamais commité
+    - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-recommandation/kustomization.yaml'
+    - kubectl kustomize k8s/services/ms-recommandation/ > /tmp/ms-recommandation.yaml
+    - kubectl apply --dry-run=server -f /tmp/ms-recommandation.yaml
+    - kubectl apply -f /tmp/ms-recommandation.yaml
+    - kubectl rollout status deploy/ms-recommandation --timeout=5m
+  environment:
+    name: polytech-dams5-07
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - backend/ms-recommandation/**/*
+        - k8s/services/ms-recommandation/**/*
+        - .gitlab-ci.yml

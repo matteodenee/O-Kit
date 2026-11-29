@@ -50,6 +50,11 @@ spring:
               uri: ${COMMANDE_SERVICE_URL:http://localhost:8085}
               predicates:
                   - Path=/api/v1/panier/**,/api/v1/commandes/**
+            - id: ms-chatbot
+              uri: ${CHATBOT_SERVICE_URL:http://localhost:8086}
+              predicates:
+                  - Path=/api/v1/chat/**
+                  - Method=POST
             - id: ms-stock-public
               uri: ${STOCK_SERVICE_URL:http://localhost:8083}
               predicates:
@@ -58,6 +63,11 @@ spring:
               uri: ${STOCK_SERVICE_URL:http://localhost:8083}
               predicates:
                   - Path=/api/v1/seller/**
+            - id: recommandation-service
+              uri: ${RECOMMANDATION_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/v1/recommendations/**
+                - Method=GET
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:

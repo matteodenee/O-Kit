@@ -36,6 +36,11 @@ class ApiGatewayApplicationTest {
     private static final AtomicReference<String> CATALOGUE_FORWARDED_PATH = new AtomicReference<>();
     private static final AtomicReference<String> CATALOGUE_FORWARDED_AUTHORIZATION = new AtomicReference<>();
     private static final AtomicReference<String> CATALOGUE_FORWARDED_METHOD = new AtomicReference<>();
+    private static final AtomicReference<String> RECOMMANDATION_FORWARDED_PATH = new AtomicReference<>();
+    private static final AtomicReference<String> RECOMMANDATION_FORWARDED_AUTHORIZATION =
+            new AtomicReference<>();
+    private static final AtomicReference<String> RECOMMANDATION_FORWARDED_METHOD =
+            new AtomicReference<>();
     private static final DisposableServer USER_SERVICE = HttpServer.create()
             .host("127.0.0.1")
             .port(0)
@@ -61,17 +66,34 @@ class ApiGatewayApplicationTest {
                                 + "\"totalElements\":0,\"totalPages\":0,\"isLast\":true}"));
             })
             .bindNow();
+    private static final DisposableServer RECOMMANDATION_SERVICE = HttpServer.create()
+            .host("127.0.0.1")
+            .port(0)
+            .handle((request, response) -> {
+                RECOMMANDATION_FORWARDED_PATH.set(request.uri());
+                RECOMMANDATION_FORWARDED_METHOD.set(request.method().name());
+                RECOMMANDATION_FORWARDED_AUTHORIZATION.set(
+                        request.requestHeaders().get(HttpHeaderNames.AUTHORIZATION));
+                return response
+                        .header(HttpHeaderNames.CONTENT_TYPE, "application/json")
+                        .sendString(Mono.just("{\"productId\":\"1\",\"strategy\":\"generic_item\","
+                                + "\"recommendations\":[]}"));
+            })
+            .bindNow();
 
     @DynamicPropertySource
     static void gatewayProperties(DynamicPropertyRegistry registry) {
         registry.add("USER_SERVICE_URL", () -> "http://127.0.0.1:" + USER_SERVICE.port());
         registry.add("CATALOGUE_SERVICE_URL", () -> "http://127.0.0.1:" + CATALOGUE_SERVICE.port());
+        registry.add("RECOMMANDATION_SERVICE_URL",
+                () -> "http://127.0.0.1:" + RECOMMANDATION_SERVICE.port());
     }
 
     @AfterAll
     static void stopUserService() {
         USER_SERVICE.disposeNow();
         CATALOGUE_SERVICE.disposeNow();
+        RECOMMANDATION_SERVICE.disposeNow();
     }
 
     @LocalServerPort
@@ -284,6 +306,55 @@ class ApiGatewayApplicationTest {
                 .anySatisfy(predicate -> assertThat(predicate.getArgs())
                         .containsValue("POST")
                         .containsValue("PATCH"));
+    }
+
+    @Test
+    void declaresRecommendationRouteWithoutPathRewrite() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList()
+                .block();
+
+        assertThat(routes).isNotNull();
+        RouteDefinition recommandationRoute = routes.stream()
+                .filter(route -> route.getId().equals("recommandation-service"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(recommandationRoute.getUri().toString())
+                .isEqualTo("http://127.0.0.1:" + RECOMMANDATION_SERVICE.port());
+        assertThat(recommandationRoute.getFilters()).isEmpty();
+        assertThat(recommandationRoute.getPredicates())
+                .anySatisfy(predicate -> assertThat(predicate.getArgs())
+                        .containsValue("/api/v1/recommendations/**"))
+                .anySatisfy(predicate -> assertThat(predicate.getArgs())
+                        .containsValue("GET"));
+    }
+
+    @Test
+    void forwardsAuthenticatedRecommendationRequestWithQueryAndBearerToken() {
+        when(jwtDecoder.decode("test-token")).thenReturn(Mono.just(buyerJwt()));
+
+        webTestClient.get()
+                .uri("/api/v1/recommendations?productId=1&limit=3")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer test-token")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.strategy").isEqualTo("generic_item")
+                .jsonPath("$.recommendations").isArray();
+
+        assertThat(RECOMMANDATION_FORWARDED_PATH.get())
+                .isEqualTo("/api/v1/recommendations?productId=1&limit=3");
+        assertThat(RECOMMANDATION_FORWARDED_METHOD.get()).isEqualTo("GET");
+        assertThat(RECOMMANDATION_FORWARDED_AUTHORIZATION.get()).isEqualTo("Bearer test-token");
+    }
+
+    @Test
+    void rejectsAnonymousRecommendationRequest() {
+        webTestClient.get()
+                .uri("/api/v1/recommendations?productId=1")
+                .exchange()
+                .expectStatus().isUnauthorized();
     }
 
     private Jwt buyerJwt() {

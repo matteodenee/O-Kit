@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { type Href, Redirect, useRouter } from 'expo-router';
+import { type Href, Link, Redirect, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Commande, getCommandes } from '../api/commande';
@@ -81,6 +81,19 @@ export default function CompteScreen() {
             {profil?.email ? <Text style={styles.userEmail} numberOfLines={1}>{profil.email}</Text> : null}
           </View>
         </View>
+
+        <Link asChild href="/assistant">
+          <Pressable accessibilityRole="link" style={styles.assistantCard}>
+            <View style={styles.assistantIcon}>
+              <Feather name="message-circle" size={20} color={couleurs.accentTexte} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.assistantTitle}>Assistant O’Kit</Text>
+              <Text style={styles.assistantText}>Une question sur une commande, une taille ou un flocage ?</Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={couleurs.attenue} />
+          </Pressable>
+        </Link>
 
         <View style={styles.tabs}>
           <TabButton icon="shopping-bag" label="Commandes" active={onglet === 'commandes'} onPress={() => setOnglet('commandes')} />
@@ -192,6 +205,10 @@ const styles = StyleSheet.create({
   avatarText: { color: couleurs.accentTexte, fontSize: 18, fontWeight: '900' },
   userName: { color: couleurs.encre, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
   userEmail: { color: couleurs.attenue, fontSize: 13, marginTop: 2 },
+  assistantCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: couleurs.carte, borderRadius: 16, borderWidth: 1, borderColor: couleurs.bordure, padding: 14 },
+  assistantIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: couleurs.accent, alignItems: 'center', justifyContent: 'center' },
+  assistantTitle: { color: couleurs.encre, fontSize: 15, fontWeight: '900' },
+  assistantText: { color: couleurs.attenue, fontSize: 13, marginTop: 2 },
   tabs: { flexDirection: 'row', gap: 8, backgroundColor: couleurs.inputFond, borderRadius: 12, padding: 5 },
   tabBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 9 },
   tabBtnActive: { backgroundColor: couleurs.accent },

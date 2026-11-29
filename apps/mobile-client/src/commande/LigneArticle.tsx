@@ -1,17 +1,25 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import type { Commande, LigneCommande } from '../api/commande';
-import { formatPrix, prixTtc, ui } from './ui';
+import { couleurs, formatPrix, prixTtc, ui } from './ui';
 
-/** Une ligne d'article (panier ou commande), avec son flocage éventuel. */
-export function LigneArticle({ ligne, children }: { ligne: LigneCommande; children?: ReactNode }) {
+/** Une ligne d'article (panier ou commande), avec sa vignette et son flocage éventuel. */
+export function LigneArticle({ ligne, photoUrl, children }: { ligne: LigneCommande; photoUrl?: string | null; children?: ReactNode }) {
   const annulee = ligne.statut === 'ANNULEE';
   const unitaireTtc = prixTtc(Number(ligne.prixUnitaireHt), Number(ligne.tauxTva));
+  const initiales = (ligne.titreProduit || 'OK').slice(0, 2).toUpperCase();
 
   return (
     <View style={[ui.card, annulee && styles.annulee]}>
-      <View style={[ui.row, styles.top]}>
+      <View style={[styles.top, annulee && styles.faded]}>
+        {photoUrl ? (
+          <Image source={{ uri: photoUrl }} style={styles.thumb} resizeMode="cover" />
+        ) : (
+          <View style={styles.thumb}>
+            <Text style={styles.thumbInit}>{initiales}</Text>
+          </View>
+        )}
         <View style={styles.flex}>
           <Text style={[ui.cardTitle, annulee && styles.barre]}>{ligne.titreProduit}</Text>
           <Text style={ui.cardMeta}>
@@ -43,7 +51,7 @@ export function Totaux({ commande }: { commande: Commande }) {
   return (
     <View style={ui.card}>
       <View style={ui.row}>
-        <Text style={ui.totalLabel}>Articles</Text>
+        <Text style={ui.totalLabel}>Sous-total</Text>
         <Text style={ui.totalValue}>{formatPrix(articlesTtc)}</Text>
       </View>
       <View style={[ui.row, styles.ligneTotal]}>
@@ -52,8 +60,8 @@ export function Totaux({ commande }: { commande: Commande }) {
       </View>
       <View style={ui.divider} />
       <View style={ui.row}>
-        <Text style={ui.grandTotalLabel}>Total TTC</Text>
-        <Text style={ui.grandTotalValue}>{formatPrix(commande.totalTtc)}</Text>
+        <Text style={ui.grandTotalLabel}>Total</Text>
+        <Text style={[ui.grandTotalValue, styles.grandGreen]}>{formatPrix(commande.totalTtc)}</Text>
       </View>
       <Text style={[ui.muted, styles.ligneTotal]}>Dont {formatPrix(Number(commande.prixHt))} HT d’articles</Text>
     </View>
@@ -62,8 +70,12 @@ export function Totaux({ commande }: { commande: Commande }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  top: { alignItems: 'flex-start' },
-  total: { color: '#17322c', fontSize: 18, fontWeight: '800' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  faded: { opacity: 0.6 },
+  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: couleurs.inputFond, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  thumbInit: { color: couleurs.attenue, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
+  total: { color: couleurs.vert, fontSize: 18, fontWeight: '800' },
+  grandGreen: { color: couleurs.vert },
   annulee: { opacity: 0.65 },
   barre: { textDecorationLine: 'line-through' },
   mention: { marginTop: 8 },

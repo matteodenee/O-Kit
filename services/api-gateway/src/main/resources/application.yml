@@ -37,10 +37,29 @@ spring:
               uri: ${COMMANDE_SERVICE_URL:http://localhost:8085}
               predicates:
                   - Path=/api/v1/seller/commandes/**
+            # ms-paiement seller : AVANT ms-stock-seller qui capture tout /api/v1/seller/**
+            - id: ms-paiement-seller
+              uri: ${PAIEMENT_SERVICE_URL:http://localhost:8086}
+              predicates:
+                  - Path=/api/v1/seller/paiements/**
+            - id: ms-paiement
+              uri: ${PAIEMENT_SERVICE_URL:http://localhost:8086}
+              predicates:
+                  - Path=/api/v1/payments/**,/api/v1/invoices/**
             - id: ms-commande
               uri: ${COMMANDE_SERVICE_URL:http://localhost:8085}
               predicates:
                   - Path=/api/v1/panier/**,/api/v1/commandes/**
+            - id: ms-chatbot
+              uri: ${CHATBOT_SERVICE_URL:http://localhost:8086}
+              predicates:
+                  - Path=/api/v1/chat/**
+                  - Method=POST
+            - id: mcp-service
+              uri: ${MCP_SERVICE_URL:http://localhost:8089}
+              predicates:
+                  - Path=/mcp
+                  - Method=GET,POST,DELETE
             - id: ms-stock-public
               uri: ${STOCK_SERVICE_URL:http://localhost:8083}
               predicates:
@@ -49,6 +68,11 @@ spring:
               uri: ${STOCK_SERVICE_URL:http://localhost:8083}
               predicates:
                   - Path=/api/v1/seller/**
+            - id: recommandation-service
+              uri: ${RECOMMANDATION_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/v1/recommendations/**
+                - Method=GET
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:

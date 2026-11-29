@@ -9,6 +9,7 @@ import com.okit.catalogue.dto.ProduitInputDto;
 import com.okit.catalogue.dto.ProduitSummaryDto;
 import com.okit.catalogue.dto.ProduitUpdateInputDto;
 import com.okit.catalogue.dto.SaisonDto;
+import com.okit.catalogue.dto.TauxTvaDto;
 import com.okit.catalogue.dto.VarianteDto;
 import com.okit.catalogue.entities.Equipe;
 import com.okit.catalogue.entities.EquipeType;
@@ -460,7 +461,7 @@ class ProduitServiceTest {
     }
 
     @Test
-    @DisplayName("getAvailableFilters : retourne les marques, saisons et équipes triées par nom")
+    @DisplayName("getAvailableFilters : retourne les marques, saisons, équipes triées par nom et les taux de TVA triés par taux")
     void shouldReturnAvailableFiltersSortedByName() {
         when(marqueRepository.findAll()).thenReturn(List.of(
                 new Marque(2L, "Puma", null),
@@ -476,6 +477,11 @@ class ProduitServiceTest {
                 new Equipe(1L, "Arsenal", null, EquipeType.CLUB),
                 new Equipe(3L, "France", null, EquipeType.SELECTION)
         ));
+        when(tauxTvaRepository.findAll()).thenReturn(List.of(
+                new TauxTva(2L, new BigDecimal("20.00")),
+                new TauxTva(1L, new BigDecimal("5.50")),
+                new TauxTva(3L, new BigDecimal("10.00"))
+        ));
 
         CatalogueFiltersDto filters = produitService.getAvailableFilters();
 
@@ -485,6 +491,10 @@ class ProduitServiceTest {
                 .containsExactly("2024", "2025/2026");
         assertThat(filters.equipes()).extracting(EquipeDto::nom)
                 .containsExactly("Arsenal", "France", "Real Madrid");
+        assertThat(filters.tauxTva()).extracting(TauxTvaDto::idTauxTva)
+                .containsExactly(1L, 3L, 2L);
+        assertThat(filters.tauxTva()).extracting(TauxTvaDto::taux)
+                .containsExactly(new BigDecimal("5.50"), new BigDecimal("10.00"), new BigDecimal("20.00"));
     }
 
     @Test

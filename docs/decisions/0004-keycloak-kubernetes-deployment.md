@@ -19,12 +19,8 @@ séparées de la base métier du service utilisateur.
 ## Décision
 
 - Keycloak est déployé dans le namespace `polytech-dams5-07` avec une image
-  optimisée construite à partir de la version `26.8.2`. Cette version conserve
-  la même majeure que la version initialement validée tout en mettant à niveau
-  le socle RHEL, le JDK et les dépendances serveur exposés par le scan de
-  sécurité. Tant que cette image fournit Guava 33.6.0, le build remplace
-  uniquement ce JAR par la version corrective 33.7.2 ; cette surcharge doit
-  être retirée dès que l'image officielle l'intègre.
+  optimisée construite à partir de la version `26.0.5` déjà validée en local
+  (montée en `26.8.2` le 2026-11-28 pour corriger les CVE remontées par Trivy).
   L'optimisation Quarkus, le support PostgreSQL, les probes et les métriques
   sont intégrés pendant le build afin de conserver un système de fichiers
   racine en lecture seule à l'exécution.

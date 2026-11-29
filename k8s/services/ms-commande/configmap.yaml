@@ -13,6 +13,10 @@ data:
   DB_URL: jdbc:postgresql://postgres-db:5432/okit_commande
   DB_USERNAME: okit_commande
   DB_POOL_SIZE: "5"
+  # Messagerie : consommation des événements de paiement (confirmation/annulation)
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USERNAME: okit
   # Les JWT portent l'issuer public ; les clés et tokens de service sont lus en interne
   OIDC_ISSUER_URI: https://dams5-07.students.polytech.lange.xyz/realms/okit
   OIDC_JWK_SET_URI: http://keycloak:8080/realms/okit/protocol/openid-connect/certs

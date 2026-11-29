@@ -55,6 +55,53 @@ export type ProductUpdate = {
   photoUrl?: string | null;
 };
 
+export type CatalogueBrand = {
+  idMarque: number;
+  nomMarque: string;
+  logoUrl: string | null;
+};
+
+export type CatalogueSeason = {
+  idSaison: number;
+  nom: string;
+};
+
+export type CatalogueTeam = {
+  idEquipe: number;
+  nom: string;
+  logoUrl: string | null;
+  type: string;
+};
+
+export type CatalogueVatRate = {
+  idTauxTva: number;
+  taux: number;
+};
+
+export type CatalogueReferences = {
+  marques: CatalogueBrand[];
+  saisons: CatalogueSeason[];
+  equipes: CatalogueTeam[];
+  tauxTva: CatalogueVatRate[];
+};
+
+export type ProductCreate = {
+  titre: string;
+  description: string;
+  prixDeBase: number;
+  poids?: number;
+  couleursPrincipales: string;
+  impactEnvi: string;
+  estFlocable: boolean;
+  statut: ProductStatus;
+  idSaison: number;
+  idMarque: number;
+  idTauxTVA: number;
+  idEquipe?: number;
+  tailles?: Taille[];
+  photoUrl?: string | null;
+};
+
 type ProductPage = {
   content: ProductSummary[];
   page: number;
@@ -102,8 +149,31 @@ export async function listAllProducts(request: CatalogueRequest) {
   return products;
 }
 
+export async function getCatalogueReferences(request: CatalogueRequest): Promise<CatalogueReferences> {
+  const response = await request('/api/v1/products/filters');
+  const payload = await jsonResponse<Partial<CatalogueReferences> | null>(response);
+  return {
+    marques: Array.isArray(payload?.marques) ? payload.marques : [],
+    saisons: Array.isArray(payload?.saisons) ? payload.saisons : [],
+    equipes: Array.isArray(payload?.equipes) ? payload.equipes : [],
+    tauxTva: Array.isArray(payload?.tauxTva) ? payload.tauxTva : [],
+  };
+}
+
 export async function getProduct(request: CatalogueRequest, id: number) {
   const response = await request(`/api/v1/products/${id}`);
+  return jsonResponse<ProductDetail>(response);
+}
+
+export async function createProduct(
+  request: CatalogueRequest,
+  input: ProductCreate,
+) {
+  const response = await request('/api/v1/products', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
   return jsonResponse<ProductDetail>(response);
 }
 

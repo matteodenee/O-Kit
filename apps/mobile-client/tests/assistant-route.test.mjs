@@ -24,10 +24,10 @@ test('the assistant screen requires a session and sends questions through the ch
   assert.match(screen, /maxLength=\{MESSAGE_MAX\}/u);
 });
 
-test('the assistant is reachable from the catalogue and the orders list', async () => {
-  const catalogue = await read('src/app/catalogue.tsx');
+test('the assistant is reachable from the account screen and the orders list', async () => {
+  const compte = await read('src/app/compte.tsx');
   const commandes = await read('src/app/commandes/index.tsx');
 
-  assert.match(catalogue, /href=["']\/assistant["']/u);
+  assert.match(compte, /href=["']\/assistant["']/u);
   assert.match(commandes, /href=["']\/assistant["']/u);
 });

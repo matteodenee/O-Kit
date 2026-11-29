@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   section: { gap: 4 },
   liste: { gap: 12, paddingVertical: 4 },
   carte: {
-    backgroundColor: '#f5efe4',
+    backgroundColor: couleurs.inputFond,
     borderColor: couleurs.bordure,
     borderRadius: 14,
     borderWidth: 1,

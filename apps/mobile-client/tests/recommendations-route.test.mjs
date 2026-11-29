@@ -45,7 +45,7 @@ test('the recommendation section silently hides itself on error, empty list or m
   assert.doesNotMatch(section, /userId/u);
 });
 
-test('the product page renders the recommendations under the cart block', async () => {
+test('the product page renders the recommendations at the end of the scrollable content', async () => {
   const productRoute = await readFile(
       join(projectDirectory, 'src/app/produit/[id].tsx'),
       'utf8'
@@ -58,6 +58,7 @@ test('the product page renders the recommendations under the cart block', async 
   assert.match(productRoute, /<RecommandationsSection productId=\{produit\.id\} \/>/u);
   assert.match(
       productRoute,
-      /Ajouter au panier[\s\S]*<\/View>\s*<RecommandationsSection productId=\{produit\.id\} \/>/u
+      // Depuis la refonte, « Ajouter au panier » est dans une barre fixe sous le ScrollView.
+      /<RecommandationsSection productId=\{produit\.id\} \/>[\s\S]*<\/ScrollView>[\s\S]*Ajouter au panier/u
   );
 });

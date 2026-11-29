@@ -21,6 +21,7 @@ import {
 } from '../api/userAddresses';
 import { getCurrentUserProfile } from '../api/userProfile';
 import { useAuth } from '../auth/AuthProvider';
+import { couleurs } from '../commande/ui';
 
 type AddressForm = {
   [Key in keyof UserAddressInput]: string;
@@ -128,7 +129,7 @@ export default function AddressesScreen() {
   if (!isReady) {
     return (
       <View style={styles.loadingPage}>
-        <ActivityIndicator color="#c95f2b" size="large" />
+        <ActivityIndicator color={couleurs.accent} size="large" />
       </View>
     );
   }
@@ -144,7 +145,7 @@ export default function AddressesScreen() {
   if (profileGuardState === 'checking') {
     return (
       <View style={styles.loadingPage}>
-        <ActivityIndicator color="#c95f2b" size="large" />
+        <ActivityIndicator color={couleurs.accent} size="large" />
         <Text style={styles.muted}>Vérification de ton profil…</Text>
       </View>
     );
@@ -365,7 +366,7 @@ export default function AddressesScreen() {
 
         {loading ? (
           <View style={styles.loadingBlock}>
-            <ActivityIndicator color="#c95f2b" />
+            <ActivityIndicator color={couleurs.accent} />
             <Text style={styles.muted}>Chargement de tes adresses…</Text>
           </View>
         ) : null}
@@ -507,7 +508,7 @@ function Field({ autoCapitalize = 'words', keyboardType = 'default', label, maxL
         maxLength={maxLength}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#91897d"
+        placeholderTextColor={couleurs.attenue}
         style={styles.input}
         value={value}
       />
@@ -524,60 +525,60 @@ function Notice({ message, tone }: { message: string; tone: 'error' | 'success' 
 }
 
 const styles = StyleSheet.create({
-  loadingPage: { alignItems: 'center', backgroundColor: '#f3eee4', flex: 1, justifyContent: 'center' },
-  page: { backgroundColor: '#f3eee4', flexGrow: 1, padding: 20 },
+  loadingPage: { alignItems: 'center', backgroundColor: couleurs.fond, flex: 1, justifyContent: 'center', gap: 12 },
+  page: { backgroundColor: couleurs.fond, flexGrow: 1, padding: 20 },
   container: { alignSelf: 'center', maxWidth: 1080, width: '100%' },
-  header: { alignItems: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', gap: 20, justifyContent: 'space-between', marginBottom: 26 },
+  header: { alignItems: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', gap: 20, justifyContent: 'space-between', marginBottom: 22 },
   headerCopy: { maxWidth: 680 },
-  eyebrow: { color: '#b75328', fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginBottom: 8 },
-  title: { color: '#17322c', fontSize: 40, fontWeight: '800', letterSpacing: -1.4 },
-  subtitle: { color: '#615f59', fontSize: 15, lineHeight: 23, marginTop: 10 },
+  eyebrow: { color: couleurs.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginBottom: 8 },
+  title: { color: couleurs.encre, fontSize: 30, fontWeight: '900', letterSpacing: -0.8 },
+  subtitle: { color: couleurs.texte, fontSize: 15, lineHeight: 23, marginTop: 8 },
   headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  backButton: { borderColor: '#b7aa98', borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
-  backButtonText: { color: '#17322c', fontSize: 13, fontWeight: '800' },
-  catalogueButton: { backgroundColor: '#c95f2b', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  catalogueButtonText: { color: '#fffaf1', fontSize: 13, fontWeight: '800' },
-  addButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#c95f2b', borderRadius: 13, marginBottom: 22, minHeight: 50, paddingHorizontal: 20, justifyContent: 'center' },
-  addButtonText: { color: '#fffaf1', fontSize: 15, fontWeight: '800' },
+  backButton: { borderColor: couleurs.bordureForte, borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
+  backButtonText: { color: couleurs.encre, fontSize: 13, fontWeight: '800' },
+  catalogueButton: { backgroundColor: couleurs.inputFond, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  catalogueButtonText: { color: couleurs.encre, fontSize: 13, fontWeight: '800' },
+  addButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: couleurs.accent, borderRadius: 13, marginBottom: 20, minHeight: 50, paddingHorizontal: 20, justifyContent: 'center' },
+  addButtonText: { color: couleurs.accentTexte, fontSize: 15, fontWeight: '800' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   disabled: { opacity: 0.5 },
   loadingBlock: { alignItems: 'center', flexDirection: 'row', gap: 10, paddingVertical: 24 },
-  muted: { color: '#79736a', fontSize: 14 },
-  emptyCard: { backgroundColor: '#fffaf1', borderColor: '#ded3c2', borderRadius: 18, borderStyle: 'dashed', borderWidth: 1, padding: 28 },
-  emptyTitle: { color: '#17322c', fontSize: 20, fontWeight: '800' },
-  emptyText: { color: '#6e6960', fontSize: 14, lineHeight: 21, marginTop: 7 },
-  addressGrid: { gap: 16 },
-  addressCard: { backgroundColor: '#fffaf1', borderColor: '#ded3c2', borderRadius: 18, borderWidth: 1, padding: 22 },
-  defaultCard: { borderColor: '#24705e', borderWidth: 2 },
-  cardHeader: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', marginBottom: 12 },
-  cardTitle: { color: '#17322c', fontSize: 20, fontWeight: '800' },
-  defaultBadge: { backgroundColor: '#dcebe5', borderRadius: 999, color: '#1b614f', fontSize: 10, fontWeight: '900', letterSpacing: 1, paddingHorizontal: 10, paddingVertical: 6 },
-  recipient: { color: '#2f4841', fontSize: 16, fontWeight: '800', marginBottom: 5 },
-  addressLine: { color: '#615f59', fontSize: 14, lineHeight: 20 },
-  phone: { color: '#615f59', fontSize: 14, fontWeight: '700', marginTop: 8 },
-  cardActions: { borderTopColor: '#e3d9ca', borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 18, paddingTop: 15 },
-  actionText: { color: '#1f6655', fontSize: 13, fontWeight: '800' },
-  dangerText: { color: '#a23d2b', fontSize: 13, fontWeight: '800' },
-  formCard: { backgroundColor: '#fffaf1', borderColor: '#d2c5b3', borderRadius: 18, borderWidth: 1, marginBottom: 24, padding: 24 },
-  formGrid: { gap: 14, marginTop: 18 },
+  muted: { color: couleurs.attenue, fontSize: 14 },
+  emptyCard: { backgroundColor: couleurs.carte, borderColor: couleurs.bordure, borderRadius: 18, borderStyle: 'dashed', borderWidth: 1, padding: 24 },
+  emptyTitle: { color: couleurs.encre, fontSize: 18, fontWeight: '800' },
+  emptyText: { color: couleurs.faible, fontSize: 14, lineHeight: 21, marginTop: 7 },
+  addressGrid: { gap: 14 },
+  addressCard: { backgroundColor: couleurs.carte, borderColor: couleurs.bordure, borderRadius: 16, borderWidth: 1, padding: 18 },
+  defaultCard: { borderColor: couleurs.accent, borderWidth: 2 },
+  cardHeader: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', marginBottom: 10 },
+  cardTitle: { color: couleurs.encre, fontSize: 18, fontWeight: '800' },
+  defaultBadge: { backgroundColor: couleurs.vertFond, borderRadius: 999, color: couleurs.badgeVertTexte, fontSize: 10, fontWeight: '900', letterSpacing: 1, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 5 },
+  recipient: { color: couleurs.encre, fontSize: 15, fontWeight: '800', marginBottom: 5 },
+  addressLine: { color: couleurs.texte, fontSize: 14, lineHeight: 20 },
+  phone: { color: couleurs.texte, fontSize: 14, fontWeight: '700', marginTop: 8 },
+  cardActions: { borderTopColor: couleurs.divider, borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 16, paddingTop: 14 },
+  actionText: { color: couleurs.vert, fontSize: 13, fontWeight: '800' },
+  dangerText: { color: couleurs.danger, fontSize: 13, fontWeight: '800' },
+  formCard: { backgroundColor: couleurs.carte, borderColor: couleurs.bordure, borderRadius: 18, borderWidth: 1, marginBottom: 22, padding: 20 },
+  formGrid: { gap: 14, marginTop: 16 },
   field: { gap: 7 },
-  fieldLabel: { color: '#344b45', fontSize: 12, fontWeight: '800' },
-  input: { backgroundColor: '#f5efe4', borderColor: '#ded3c2', borderRadius: 12, borderWidth: 1, color: '#17322c', fontSize: 15, minHeight: 49, paddingHorizontal: 15 },
-  formActions: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 22 },
-  primaryAction: { alignItems: 'center', backgroundColor: '#c95f2b', borderRadius: 12, justifyContent: 'center', minHeight: 48, paddingHorizontal: 20 },
-  primaryActionText: { color: '#fffaf1', fontSize: 14, fontWeight: '800' },
-  secondaryAction: { alignItems: 'center', borderColor: '#c9bfae', borderRadius: 12, borderWidth: 1, justifyContent: 'center', minHeight: 48, paddingHorizontal: 20 },
-  secondaryActionText: { color: '#17322c', fontSize: 14, fontWeight: '800' },
-  confirmBox: { backgroundColor: '#fff0eb', borderRadius: 12, marginTop: 18, padding: 14 },
-  confirmText: { color: '#723327', fontSize: 13, fontWeight: '700' },
+  fieldLabel: { color: couleurs.labelInk, fontSize: 12, fontWeight: '800' },
+  input: { backgroundColor: couleurs.inputFond, borderColor: couleurs.bordure, borderRadius: 12, borderWidth: 1, color: couleurs.encre, fontSize: 15, minHeight: 49, paddingHorizontal: 15 },
+  formActions: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 20 },
+  primaryAction: { alignItems: 'center', backgroundColor: couleurs.accent, borderRadius: 12, justifyContent: 'center', minHeight: 48, paddingHorizontal: 20 },
+  primaryActionText: { color: couleurs.accentTexte, fontSize: 14, fontWeight: '800' },
+  secondaryAction: { alignItems: 'center', borderColor: couleurs.bordureForte, borderRadius: 12, borderWidth: 1, justifyContent: 'center', minHeight: 48, paddingHorizontal: 20 },
+  secondaryActionText: { color: couleurs.encre, fontSize: 14, fontWeight: '800' },
+  confirmBox: { backgroundColor: couleurs.confirmFond, borderRadius: 12, marginTop: 16, padding: 14 },
+  confirmText: { color: couleurs.confirmTexte, fontSize: 13, fontWeight: '700' },
   inlineActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  secondarySmall: { borderColor: '#bdaea0', borderRadius: 9, borderWidth: 1, paddingHorizontal: 13, paddingVertical: 9 },
-  secondarySmallText: { color: '#4f4a43', fontSize: 12, fontWeight: '800' },
-  dangerSmall: { backgroundColor: '#a23d2b', borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9 },
+  secondarySmall: { borderColor: couleurs.bordureForte, borderRadius: 9, borderWidth: 1, paddingHorizontal: 13, paddingVertical: 9 },
+  secondarySmallText: { color: couleurs.texte, fontSize: 12, fontWeight: '800' },
+  dangerSmall: { backgroundColor: couleurs.danger, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9 },
   dangerSmallText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  notice: { borderRadius: 12, marginBottom: 18, padding: 14 },
-  noticeError: { backgroundColor: '#fde9e5' },
-  noticeSuccess: { backgroundColor: '#e1f1e9' },
-  noticeErrorText: { color: '#8b3527', fontSize: 13, lineHeight: 19 },
-  noticeSuccessText: { color: '#1f6655', fontSize: 13, lineHeight: 19 },
+  notice: { borderRadius: 12, marginBottom: 16, padding: 14 },
+  noticeError: { backgroundColor: couleurs.dangerFond },
+  noticeSuccess: { backgroundColor: couleurs.successFond },
+  noticeErrorText: { color: couleurs.erreurTexte, fontSize: 13, lineHeight: 19 },
+  noticeSuccessText: { color: couleurs.vert, fontSize: 13, lineHeight: 19 },
 });

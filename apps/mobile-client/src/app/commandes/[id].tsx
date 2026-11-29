@@ -1,11 +1,13 @@
+import { Feather } from '@expo/vector-icons';
 import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { annulerCommande, annulerLigne, Commande, getCommande } from '../../api/commande';
+import { annulerCommande, annulerLigne, Commande, getCommande, StatutCommande } from '../../api/commande';
 import { useAuth } from '../../auth/AuthProvider';
 import { BoutonLien } from '../../commande/BoutonLien';
 import { LigneArticle, Totaux } from '../../commande/LigneArticle';
+import { TabBar } from '../../components/TabBar';
 import {
   couleurs,
   estAnnulable,
@@ -17,6 +19,15 @@ import {
 
 /** Ce que l'utilisateur est en train de confirmer : toute la commande ou une ligne. */
 type Confirmation = { type: 'commande' } | { type: 'ligne'; idLigne: number } | null;
+
+/** Frise de suivi : les 4 états visibles côté acheteur après paiement. */
+const SUIVI_ETAPES: { statut: StatutCommande; label: string }[] = [
+  { statut: 'CONFIRMEE', label: 'Reçue' },
+  { statut: 'EN_PREPARATION', label: 'Préparation' },
+  { statut: 'EXPEDIEE', label: 'Expédiée' },
+  { statut: 'LIVREE', label: 'Livrée' },
+];
+const SUIVI_ORDRE = SUIVI_ETAPES.map((e) => e.statut);
 
 export default function CommandeDetailScreen() {
   const { id, confirmee, paiement } = useLocalSearchParams<{
@@ -181,6 +192,27 @@ export default function CommandeDetailScreen() {
                   {(libelleStatut[commande.statut] ?? commande.statut).toUpperCase()}
                 </Text>
               </View>
+              {commande.statut === 'ANNULEE' ? (
+                <Text style={[ui.dangerText, styles.suiviNote]}>Commande annulée{payee ? ' — remboursement en cours.' : '.'}</Text>
+              ) : commande.statut === 'EN_ATTENTE_PAIEMENT' || commande.statut === 'PANIER' ? (
+                <Text style={ui.cardMeta}>En attente de paiement.</Text>
+              ) : (
+                <View style={styles.steps}>
+                  {SUIVI_ETAPES.map((etape, index) => {
+                    const idx = SUIVI_ORDRE.indexOf(commande.statut);
+                    const done = idx >= index;
+                    return (
+                      <View key={etape.statut} style={styles.step}>
+                        {index > 0 ? <View style={[styles.stepLine, done && styles.stepLineOn]} /> : null}
+                        <View style={[styles.stepDot, done && styles.stepDotOn]}>
+                          {done ? <Feather name="check" size={12} color={couleurs.accentTexte} /> : <Text style={styles.stepNum}>{index + 1}</Text>}
+                        </View>
+                        <Text style={[styles.stepLabel, done && styles.stepLabelOn]}>{etape.label}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
               {commande.codeSuiviTransporteur ? (
                 <Text style={ui.cardMeta}>Numéro de suivi : {commande.codeSuiviTransporteur}</Text>
               ) : null}
@@ -247,6 +279,7 @@ export default function CommandeDetailScreen() {
       {paiement === 'envoye' ? (
         <ToastPaiement texte=" ✓ Paiement accepté : Veuillez patienter, votre commande est en cours de confirmation." />
       ) : null}
+      <TabBar />
     </View>
   );
 }
@@ -275,9 +308,19 @@ function ToastPaiement({ texte }: { texte: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: couleurs.fond },
   layout: { gap: 16 },
-  suivi: { gap: 8 },
+  suivi: { gap: 10 },
+  suiviNote: { marginTop: 4 },
+  steps: { flexDirection: 'row', marginVertical: 6 },
+  step: { flex: 1, alignItems: 'center', gap: 6 },
+  stepLine: { position: 'absolute', top: 12, right: '50%', width: '100%', height: 2, backgroundColor: couleurs.bordure },
+  stepLineOn: { backgroundColor: couleurs.accent },
+  stepDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: couleurs.inputFond, borderWidth: 2, borderColor: couleurs.bordure, alignItems: 'center', justifyContent: 'center' },
+  stepDotOn: { backgroundColor: couleurs.accent, borderColor: couleurs.accent },
+  stepNum: { color: couleurs.attenue, fontSize: 11, fontWeight: '900' },
+  stepLabel: { color: couleurs.attenue, fontSize: 11, fontWeight: '700' },
+  stepLabelOn: { color: couleurs.encre, fontWeight: '800' },
   lignes: { gap: 14 },
   ligneAction: { marginTop: 14 },
   toast: {

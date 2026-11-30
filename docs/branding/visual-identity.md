@@ -33,6 +33,11 @@ leur structure restent inchangées. Le logo officiel conserve ses couleurs et
 n'utilise aucun filtre ni aucune recolorisation. L'en-tête du catalogue mobile
 conserve également cette couleur.
 
+La navigation vendeur regroupe le logo, les sections fonctionnelles, les
+notifications et un menu Paramètres compact. Ce menu porte les préférences
+d'apparence (clair, sombre ou système) et la déconnexion Keycloak afin de ne pas
+ajouter de barre utilisateur personnalisée au-dessus du contenu administratif.
+
 ## Couleurs sémantiques
 
 Les états fonctionnels restent indépendants de la palette de marque :

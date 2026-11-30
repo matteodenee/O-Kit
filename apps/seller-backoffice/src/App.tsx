@@ -222,9 +222,8 @@ export default function App() {
   if (!authentication.authenticated) {
     return (
       <main className="auth">
-        <div className="auth-word" aria-hidden="true">O’kit</div>
         <div className="auth-card" aria-labelledby="login-title">
-          <span className="brand-logo lg">O’</span>
+          <img className="brand-logo-image brand-logo-auth" src="/okit-logo.png" alt="O’kit" />
           <p className="eyebrow">Espace vendeur</p>
           <h1 id="login-title">Bienvenue sur O’kit</h1>
           <p className="auth-sub">
@@ -280,9 +279,8 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-logo">O’</span>
+          <img className="brand-logo-image" src="/okit-logo.png" alt="O’kit" />
           <div>
-            <div className="brand-name">O’kit</div>
             <div className="brand-sub">Espace vendeur</div>
           </div>
         </div>

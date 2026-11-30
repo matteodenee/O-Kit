@@ -41,7 +41,9 @@
     "web": "expo start --web --port 19006",
     "test": "node --test tests/*.test.mjs",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "web:remote": "EXPO_PUBLIC_API_URL=https://dams5-07.students.polytech.lange.xyz EXPO_PUBLIC_KEYCLOAK_URL=https://dams5-07.students.polytech.lange.xyz expo start --web --clear --port 19006",
+    "start:remote": "EXPO_PUBLIC_API_URL=https://dams5-07.students.polytech.lange.xyz EXPO_PUBLIC_KEYCLOAK_URL=https://dams5-07.students.polytech.lange.xyz expo start --clear --port 19006"
   },
   "private": true
 }

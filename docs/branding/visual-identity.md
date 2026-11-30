@@ -23,16 +23,15 @@ le maillot et masquerait des zones qu'il faudrait alors redessiner.
 | --- | --- |
 | Marine principal | `#071B2E` |
 | Rouge principal | `#E30613` |
-| Rouge sportif des en-têtes mobiles | `#C8102E` |
+| Rouge sportif des zones de marque | `#C8102E` |
 | Blanc | `#FFFFFF` |
 | Fond clair | `#F4F6F8` |
 
-Le mobile peut employer cette palette avec une expression plus sportive et
-dynamique. Les en-têtes du catalogue et de l'accueil acheteur utilisent le rouge
-sportif `#C8102E` derrière le logo officiel, sans filtre ni recolorisation du
-PNG. Le back-office conserve une mise en page plus sobre : sidebar
-marine, surfaces blanches ou marine foncé, et rouge réservé aux accents et
-actions principales.
+Le carré du logo sur l'accueil acheteur et la navigation principale du
+back-office vendeur utilisent le rouge sportif `#C8102E`. Leurs dimensions et
+leur structure restent inchangées. Le logo officiel conserve ses couleurs et
+n'utilise aucun filtre ni aucune recolorisation. L'en-tête du catalogue mobile
+conserve également cette couleur.
 
 ## Couleurs sémantiques
 

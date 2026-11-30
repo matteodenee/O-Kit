@@ -23,11 +23,14 @@ le maillot et masquerait des zones qu'il faudrait alors redessiner.
 | --- | --- |
 | Marine principal | `#071B2E` |
 | Rouge principal | `#E30613` |
+| Rouge sportif des en-têtes mobiles | `#C8102E` |
 | Blanc | `#FFFFFF` |
 | Fond clair | `#F4F6F8` |
 
 Le mobile peut employer cette palette avec une expression plus sportive et
-dynamique. Le back-office conserve une mise en page plus sobre : sidebar
+dynamique. Les en-têtes du catalogue et de l'accueil acheteur utilisent le rouge
+sportif `#C8102E` derrière le logo officiel, sans filtre ni recolorisation du
+PNG. Le back-office conserve une mise en page plus sobre : sidebar
 marine, surfaces blanches ou marine foncé, et rouge réservé aux accents et
 actions principales.
 

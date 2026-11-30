@@ -68,8 +68,10 @@ export default function HomeScreen() {
       <View style={lg.screen}>
         <ScrollView contentContainerStyle={lg.scroll} showsVerticalScrollIndicator={false}>
           <View style={lg.hero}>
-            <View style={lg.logoPlate}>
-              <Image accessibilityLabel="Logo O'kit" resizeMode="contain" source={require('../../assets/okit-logo.png')} style={lg.logoImage} />
+            <View style={lg.brandBanner}>
+              <View style={lg.logoPlate}>
+                <Image accessibilityLabel="Logo O'kit" resizeMode="contain" source={require('../../assets/okit-logo.png')} style={lg.logoImage} />
+              </View>
             </View>
 
             <View style={lg.heroCenter}>
@@ -410,7 +412,8 @@ const lg = StyleSheet.create({
   screen: { flex: 1, backgroundColor: couleurs.fond },
   scroll: { flexGrow: 1, justifyContent: 'space-between', padding: 24, paddingTop: 52, gap: 24 },
   hero: { flex: 1, gap: 28 },
-  logoPlate: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#071B2E', borderRadius: 16, justifyContent: 'center', minHeight: 94, paddingHorizontal: 12 },
+  brandBanner: { alignItems: 'center', backgroundColor: '#C8102E', borderRadius: 18, justifyContent: 'center', minHeight: 112, paddingHorizontal: 18, paddingVertical: 9, width: '100%' },
+  logoPlate: { alignItems: 'center', justifyContent: 'center', minHeight: 94, paddingHorizontal: 12 },
   logoImage: { height: 86, width: 120 },
   heroCenter: { gap: 14, marginTop: 20 },
   eyebrow: { color: couleurs.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
@@ -436,7 +439,7 @@ const styles = StyleSheet.create({
   shellWide: { flexDirection: 'row', minHeight: 640 },
   hero: { justifyContent: 'space-between', minHeight: 360, padding: 32, backgroundColor: couleurs.inputFond },
   heroWide: { flex: 1.08, padding: 56 },
-  brandPlate: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#071B2E', borderRadius: 16, justifyContent: 'center', minHeight: 94, paddingHorizontal: 12 },
+  brandPlate: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#C8102E', borderRadius: 16, justifyContent: 'center', minHeight: 94, paddingHorizontal: 12 },
   brandImage: { height: 86, width: 120 },
   heroCopy: { marginVertical: 40, maxWidth: 520 },
   eyebrow: { color: couleurs.accent, fontSize: 12, fontWeight: '900', letterSpacing: 2.2, marginBottom: 16 },

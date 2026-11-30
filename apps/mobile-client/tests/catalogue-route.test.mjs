@@ -31,6 +31,16 @@ test('saving the business profile redirects directly to the catalogue', async ()
   );
 });
 
+test('the buyer home uses the official logo on the shared sports-red header', async () => {
+  const homeRoute = await readFile(join(projectDirectory, 'src/app/index.tsx'), 'utf8');
+
+  assert.match(homeRoute, /assets\/okit-logo\.png/u);
+  assert.match(homeRoute, /brandBanner: \{[^}]*backgroundColor: '#C8102E'/u);
+  assert.match(homeRoute, /brandPlate: \{[^}]*backgroundColor: '#C8102E'/u);
+  assert.match(homeRoute, /resizeMode="contain"/u);
+  assert.doesNotMatch(homeRoute, /logoPlate: \{[^}]*backgroundColor: '#071B2E'/u);
+});
+
 test('profile and address screens expose explicit catalogue navigation', async () => {
   const profileRoute = await readFile(join(projectDirectory, 'src/app/index.tsx'), 'utf8');
   const addressesRoute = await readFile(join(projectDirectory, 'src/app/addresses.tsx'), 'utf8');

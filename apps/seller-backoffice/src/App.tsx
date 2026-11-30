@@ -27,6 +27,7 @@ import {
 import './styles.css';
 
 const apiUrl = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+const brandLogoUrl = `${import.meta.env.BASE_URL}okit-logo.png`;
 
 type Section = 'overview' | 'catalogue' | 'stock' | 'commandes' | 'paiements' | 'statistiques';
 type Theme = 'light' | 'dark' | 'system';
@@ -229,7 +230,7 @@ export default function App() {
     return (
       <main className="auth">
         <div className="auth-card" aria-labelledby="login-title">
-          <img className="brand-logo-image brand-logo-auth" src="/okit-logo.png" alt="O’kit" />
+          <img className="brand-logo-image brand-logo-auth" src={brandLogoUrl} alt="O’kit" />
           <p className="eyebrow">Espace vendeur</p>
           <h1 id="login-title">Bienvenue sur O’kit</h1>
           <p className="auth-sub">
@@ -283,7 +284,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="sidebar-head">
           <div className="brand">
-            <img className="brand-logo-image" src="/okit-logo.png" alt="O’kit" />
+            <img className="brand-logo-image" src={brandLogoUrl} alt="O’kit" />
             <div>
               <div className="brand-sub">Espace vendeur</div>
             </div>

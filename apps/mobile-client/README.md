@@ -83,8 +83,17 @@ Une fois le profil créé, **Gérer mes adresses** ouvre la route Expo Router
 choisir l'adresse par défaut et de masquer une adresse après confirmation. Le
 même écran fonctionne sur Android, iOS et dans l'aperçu web.
 
-La route `/catalogue` affiche les produits actifs et permet de les ajouter aux
-favoris avec le bouton en forme de coeur. **Mes favoris** ouvre `/wishlist` :
+La route `/catalogue` charge toutes les pages de produits actifs dans une liste
+virtualisée à deux colonnes. La recherche porte sur le titre, l'équipe, la
+marque et la saison. Les référentiels de `GET /api/v1/products/filters`
+alimentent les catégories Clubs/Sélections et les filtres équipe, marque et
+saison ; les prix et la disponibilité peuvent être combinés avec ces critères.
+Le tri par prix reste compatible avec les filtres actifs. Les critères sont
+conservés lors de l'ouverture d'une fiche produit et du retour au catalogue.
+
+Chaque carte permet de modifier la wishlist. Le bouton panier ouvre la fiche
+produit afin d'imposer le choix d'une taille avant l'ajout et reste désactivé
+pour un produit épuisé. **Mes favoris** ouvre `/wishlist` :
 l'application charge les identifiants conservés par `user-service`, puis les
 informations à jour de chaque produit auprès de `catalogue-service`. Un favori
 devenu indisponible reste visible et peut être retiré manuellement.

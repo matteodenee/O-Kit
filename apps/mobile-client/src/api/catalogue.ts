@@ -10,6 +10,8 @@ export type CatalogueQueryOptions = {
   saison?: string | null;
   equipe?: string | null;
   tri?: PriceSort;
+  page?: number;
+  size?: number;
 };
 
 export type ProductSummary = {
@@ -36,6 +38,13 @@ export type ProductPage = {
   isLast: boolean;
 };
 
+export type CatalogueFilters = {
+  marques: { idMarque: number; nomMarque: string; logoUrl: string | null }[];
+  saisons: { idSaison: number; nom: string }[];
+  equipes: { idEquipe: number; nom: string; logoUrl: string | null; type: 'CLUB' | 'SELECTION' }[];
+  tauxTva: { idTauxTva: number; taux: number }[];
+};
+
 type ProductReference = {
   nom?: string;
   nomMarque?: string;
@@ -60,10 +69,12 @@ export async function getActiveProducts(
   if (options?.saison) params.set('saison', options.saison);
   if (options?.equipe) params.set('club', options.equipe);
   if (options?.tri && options.tri !== 'default') params.set('tri', options.tri);
+  params.set('page', String(options?.page ?? 0));
+  params.set('size', String(options?.size ?? 20));
 
   const extraQuery = params.toString();
   const response = await authenticatedFetch(
-      `${apiBaseUrl}/api/v1/products?statut=ACTIF&size=20${extraQuery ? `&${extraQuery}` : ''}`
+      `${apiBaseUrl}/api/v1/products?statut=ACTIF&${extraQuery}`
   );
 
   if (!response.ok) {
@@ -73,15 +84,34 @@ export async function getActiveProducts(
   return response.json() as Promise<ProductPage>;
 }
 
+/** Charge toutes les pages actives pour que recherche, compteur et filtres restent exacts. */
+export async function getAllActiveProducts(authenticatedFetch: AuthenticatedFetch): Promise<ProductSummary[]> {
+  const firstPage = await getActiveProducts(authenticatedFetch, { page: 0, size: 100 });
+  if (firstPage.totalPages <= 1) return firstPage.content;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+      getActiveProducts(authenticatedFetch, { page: index + 1, size: 100 }),
+    ),
+  );
+  return [firstPage, ...remainingPages].flatMap((page) => page.content);
+}
+
+export async function getCatalogueFilters(authenticatedFetch: AuthenticatedFetch): Promise<CatalogueFilters> {
+  const response = await authenticatedFetch(`${apiBaseUrl}/api/v1/products/filters`);
+  if (!response.ok) throw new CatalogueApiError(response.status);
+  return response.json() as Promise<CatalogueFilters>;
+}
+
 /**
  * Map idProduit -> photoUrl, construite depuis le catalogue actif.
  * Les lignes de panier et les favoris ne portent pas la photo : on la retrouve ici.
  */
 export async function getProductPhotos(authenticatedFetch: AuthenticatedFetch): Promise<Record<number, string>> {
   try {
-    const page = await getActiveProducts(authenticatedFetch);
+    const products = await getAllActiveProducts(authenticatedFetch);
     const photos: Record<number, string> = {};
-    for (const product of page.content) {
+    for (const product of products) {
       const url = product.photoUrl?.trim();
       if (url) photos[product.id] = url;
     }

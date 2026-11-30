@@ -22,7 +22,7 @@ test('the wishlist route enriches product identifiers with catalogue details', a
   assert.match(wishlistRoute, /getProductById\(authenticatedFetch, item\.productId\)/u);
   assert.match(wishlistRoute, /removeWishlistProduct\(authenticatedFetch, productId\)/u);
   assert.match(wishlistRoute, /Ta wishlist est vide/u);
-  assert.match(wishlistRoute, /Indisponible/u);
+  assert.match(wishlistRoute, /Produit introuvable/u);
   assert.match(wishlistRoute, /Réessayer/u);
 });
 
@@ -31,7 +31,7 @@ test('catalogue, profile and address routes expose wishlist navigation', async (
   const profileRoute = await readFile(join(projectDirectory, 'src/app/index.tsx'), 'utf8');
   const addressesRoute = await readFile(join(projectDirectory, 'src/app/addresses.tsx'), 'utf8');
 
-  assert.match(catalogueRoute, /href=["']\/wishlist["']/u);
+  assert.match(catalogueRoute, /href: ['"]\/wishlist['"]/u);
   assert.match(profileRoute, /href=["']\/wishlist["']/u);
   assert.match(addressesRoute, /href=["']\/wishlist["']/u);
 });

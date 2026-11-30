@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: O'kit Catalogue API
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Contrat du catalogue utilisé par l'application acheteur et le backoffice
     vendeur. Les lectures exigent un JWT valide. Les écritures sont réservées
@@ -35,8 +35,8 @@ paths:
       summary: Créer un produit
       description: >-
         Réservé au rôle vendeur. Les identifiants de saison, marque et TVA
-        doivent déjà exister. Le Catalogue ne fournit pas encore d'API de
-        consultation de ces référentiels.
+        doivent déjà exister. Les référentiels consultables sont exposés par
+        `GET /products/filters`.
       operationId: createProduct
       security:
         - sellerBearerAuth: []
@@ -61,6 +61,21 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /products/filters:
+    get:
+      summary: Lister les référentiels disponibles pour filtrer le catalogue
+      operationId: getCatalogueFilters
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Marques, saisons et équipes disponibles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogueFilters'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /products/{id}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -239,6 +254,9 @@ components:
           items:
             type: integer
             format: int64
+        photoUrl:
+          type: string
+          nullable: true
     ProductPage:
       type: object
       required: [content, page, size, totalElements, totalPages, isLast]
@@ -258,6 +276,71 @@ components:
           type: integer
         isLast:
           type: boolean
+    CatalogueFilters:
+      type: object
+      required: [marques, saisons, equipes, tauxTva]
+      properties:
+        marques:
+          type: array
+          items:
+            $ref: '#/components/schemas/BrandReference'
+        saisons:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeasonReference'
+        equipes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamReference'
+        tauxTva:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaxReference'
+    BrandReference:
+      type: object
+      required: [idMarque, nomMarque]
+      properties:
+        idMarque:
+          type: integer
+          format: int64
+        nomMarque:
+          type: string
+        logoUrl:
+          type: string
+          nullable: true
+    SeasonReference:
+      type: object
+      required: [idSaison, nom]
+      properties:
+        idSaison:
+          type: integer
+          format: int64
+        nom:
+          type: string
+    TeamReference:
+      type: object
+      required: [idEquipe, nom, type]
+      properties:
+        idEquipe:
+          type: integer
+          format: int64
+        nom:
+          type: string
+        logoUrl:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [CLUB, SELECTION]
+    TaxReference:
+      type: object
+      required: [idTauxTva, taux]
+      properties:
+        idTauxTva:
+          type: integer
+          format: int64
+        taux:
+          type: number
     ProductCreateInput:
       type: object
       required: [titre, prixDeBase, idSaison, idMarque, idTauxTVA]

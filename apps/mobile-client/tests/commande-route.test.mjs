@@ -9,10 +9,11 @@ const read = (path) => readFile(join(projectDirectory, path), 'utf8');
 
 test('the catalogue links each product to its detail screen and exposes cart and orders', async () => {
   const catalogue = await read('src/app/catalogue.tsx');
+  const productCard = await read('src/components/ProductCard.tsx');
 
-  assert.match(catalogue, /href=\{`\/produit\/\$\{product\.id\}`\}/u);
-  assert.match(catalogue, /href=["']\/panier["']/u);
-  assert.match(catalogue, /href=["']\/commandes["']/u);
+  assert.match(productCard, /router\.navigate\(`\/produit\/\$\{product\.id\}`\)/u);
+  assert.match(catalogue, /href: ['"]\/panier['"]/u);
+  assert.match(catalogue, /href: ['"]\/commandes['"]/u);
 });
 
 test('the product screen offers size, quantity and personalised printing', async () => {
@@ -29,10 +30,10 @@ test('the cart and checkout screens call the order service', async () => {
   const validation = await read('src/app/validation.tsx');
 
   assert.match(panier, /getPanier\(authenticatedFetch\)/u);
-  assert.match(panier, /router\.push\(['"]\/validation['"]\)/u);
+  assert.match(panier, /router\.navigate\(['"]\/validation['"]\)/u);
   assert.match(validation, /listUserAddresses\(authenticatedFetch\)/u);
   assert.match(validation, /validerCommande\(authenticatedFetch/u);
-  assert.match(validation, /router\.replace\(`\/commandes\/\$\{commande\.idCommande\}\?confirmee=1`\)/u);
+  assert.match(validation, /router\.replace\(`\/paiement\/\$\{commande\.idCommande\}`\)/u);
 });
 
 test('the order API targets the gateway cart and order endpoints', async () => {

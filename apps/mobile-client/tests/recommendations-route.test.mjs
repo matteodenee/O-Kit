@@ -35,7 +35,7 @@ test('the recommendation section silently hides itself on error, empty list or m
   assert.match(section, /resultat\.status !== 'fulfilled'/u);
   assert.match(section, /!produit \|\| produit\.id === productId/u);
   assert.match(section, /new Map<number, ProductDetail>\(\)/u);
-  assert.match(section, /if \(produits\.length === 0\) \{\s*return null;/u);
+  assert.match(section, /loadedForProductId !== productId \|\| produits\.length === 0/u);
   assert.match(section, /catch \{/u);
   assert.match(section, /setProduits\(\[\]\)/u);
   assert.match(section, /Vous aimerez aussi/u);

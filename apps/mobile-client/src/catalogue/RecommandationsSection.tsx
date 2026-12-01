@@ -22,11 +22,11 @@ type Props = {
 export function RecommandationsSection({ productId }: Props) {
   const { authenticatedFetch } = useAuth();
   const [produits, setProduits] = useState<ProductDetail[]>([]);
+  const [loadedForProductId, setLoadedForProductId] = useState<number | null>(null);
   const [imagesEchouees, setImagesEchouees] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     let active = true;
-    setProduits([]);
 
     async function charger() {
       try {
@@ -55,9 +55,13 @@ export function RecommandationsSection({ productId }: Props) {
           charges.set(produit.id, produit);
         }
         setProduits(Array.from(charges.values()));
+        setLoadedForProductId(productId);
       } catch {
         // Service arrêté ou réponse en erreur : la section disparaît.
-        if (active) setProduits([]);
+        if (active) {
+          setProduits([]);
+          setLoadedForProductId(productId);
+        }
       }
     }
 
@@ -68,7 +72,7 @@ export function RecommandationsSection({ productId }: Props) {
     };
   }, [authenticatedFetch, productId]);
 
-  if (produits.length === 0) {
+  if (loadedForProductId !== productId || produits.length === 0) {
     return null;
   }
 

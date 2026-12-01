@@ -19,7 +19,7 @@ import {
   IconLogout,
   IconMoon,
   IconOrders,
-  IconPhone,
+  IconSettings,
   IconShield,
   IconShirt,
   IconSun,
@@ -29,9 +29,10 @@ import './styles.css';
 const apiUrl = (
   import.meta.env.VITE_API_URL ?? 'https://dams5-07.students.polytech.lange.xyz'
 ).replace(/\/$/, '');
+const brandLogoUrl = `${import.meta.env.BASE_URL}okit-logo.png`;
 
 type Section = 'overview' | 'catalogue' | 'stock' | 'commandes' | 'paiements' | 'statistiques';
-type Theme = 'light' | 'dark';
+type Theme = 'light' | 'dark' | 'system';
 
 type TokenIdentity = {
   email?: string;
@@ -59,9 +60,9 @@ const NAV: { groupe: string; items: { id: Section; libelle: string; icone: typeo
   {
     groupe: 'Boutique',
     items: [
-      { id: 'overview', libelle: 'Vue d’ensemble', icone: IconDashboard },
+      { id: 'overview', libelle: 'Tableau de bord', icone: IconDashboard },
       { id: 'commandes', libelle: 'Commandes', icone: IconOrders },
-      { id: 'catalogue', libelle: 'Maillots', icone: IconShirt },
+      { id: 'catalogue', libelle: 'Catalogue', icone: IconShirt },
       { id: 'stock', libelle: 'Stocks', icone: IconBoxes, badge: true },
     ],
   },
@@ -94,24 +95,30 @@ function currentAuthenticationState(): AuthenticationState {
   };
 }
 
-function initiales(nom: string) {
-  return nom
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((mot) => mot.charAt(0).toUpperCase())
-    .join('') || 'OK';
+function storedTheme(): Theme {
+  const savedTheme = localStorage.getItem('okit-theme');
+  return savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system' ? savedTheme : 'light';
 }
 
 export default function App() {
   const [authentication, setAuthentication] = useState<AuthenticationState>(initialState);
   const [activeSection, setActiveSection] = useState<Section>('overview');
   const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('okit-theme') as Theme) ?? 'light');
+  const [theme, setTheme] = useState<Theme>(storedTheme);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = () => {
+      const resolvedTheme = theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
+      document.documentElement.dataset.theme = resolvedTheme;
+    };
+
+    applyTheme();
     localStorage.setItem('okit-theme', theme);
+    if (theme !== 'system') return;
+
+    systemTheme.addEventListener('change', applyTheme);
+    return () => systemTheme.removeEventListener('change', applyTheme);
   }, [theme]);
 
   const synchronizeAuthentication = useCallback(() => {
@@ -224,9 +231,8 @@ export default function App() {
   if (!authentication.authenticated) {
     return (
       <main className="auth">
-        <div className="auth-word" aria-hidden="true">O’kit</div>
         <div className="auth-card" aria-labelledby="login-title">
-          <span className="brand-logo lg">O’</span>
+          <img className="brand-logo-image brand-logo-auth" src={brandLogoUrl} alt="O’kit" />
           <p className="eyebrow">Espace vendeur</p>
           <h1 id="login-title">Bienvenue sur O’kit</h1>
           <p className="auth-sub">
@@ -275,17 +281,43 @@ export default function App() {
     );
   }
 
-  const displayName =
-    authentication.identity?.name ?? authentication.identity?.preferred_username ?? 'Employé O’kit';
-
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-logo">O’</span>
-          <div>
-            <div className="brand-name">O’kit</div>
-            <div className="brand-sub">Espace vendeur</div>
+        <div className="sidebar-head">
+          <div className="brand">
+            <img className="brand-logo-image" src={brandLogoUrl} alt="O’kit" />
+            <div>
+              <div className="brand-sub">Espace vendeur</div>
+            </div>
+          </div>
+          <div className="sidebar-actions">
+            <NotificationBell request={catalogueRequest} />
+            <details className="settings">
+              <summary className="icon-btn settings-trigger" aria-label="Ouvrir les paramètres" title="Paramètres">
+                <IconSettings />
+              </summary>
+              <div className="settings-menu">
+                <strong>Paramètres</strong>
+                <div className="settings-section" aria-labelledby="appearance-title">
+                  <span className="settings-label" id="appearance-title">Apparence</span>
+                  <div className="settings-options">
+                    <button className={theme === 'light' ? 'active' : ''} type="button" onClick={() => setTheme('light')} aria-pressed={theme === 'light'}>
+                      <IconSun /> Clair
+                    </button>
+                    <button className={theme === 'dark' ? 'active' : ''} type="button" onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'}>
+                      <IconMoon /> Sombre
+                    </button>
+                    <button className={theme === 'system' ? 'active' : ''} type="button" onClick={() => setTheme('system')} aria-pressed={theme === 'system'}>
+                      <IconSettings /> Système
+                    </button>
+                  </div>
+                </div>
+                <button className="settings-logout" type="button" onClick={logout}>
+                  <IconLogout /> Se déconnecter
+                </button>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -310,41 +342,9 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="sidebar-foot">
-          <div className="sidebar-card">
-            <IconPhone />
-            <span>Vos clients commandent depuis l’application mobile O’kit.</span>
-          </div>
-        </div>
       </aside>
 
       <div className="main">
-        <header className="topbar">
-          <div className="topbar-title">{TITRES[activeSection]}</div>
-          <div className="topbar-right">
-            <button
-              className="icon-btn"
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              aria-label={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
-            >
-              {theme === 'dark' ? <IconSun /> : <IconMoon />}
-            </button>
-            <NotificationBell request={catalogueRequest} />
-            <button className="icon-btn" type="button" onClick={logout} aria-label="Se déconnecter" title="Se déconnecter">
-              <IconLogout />
-            </button>
-            <div className="user">
-              <span className="avatar">{initiales(displayName)}</span>
-              <div>
-                <div className="user-name">{displayName}</div>
-                <div className="user-role">Vendeur</div>
-              </div>
-            </div>
-          </div>
-        </header>
-
         <main className="content" id={activeSection} aria-label={TITRES[activeSection]}>
           {activeSection === 'overview' ? (
             <OverviewManager request={catalogueRequest} onNavigate={setActiveSection} />

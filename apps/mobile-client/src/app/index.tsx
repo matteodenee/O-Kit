@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -67,11 +68,8 @@ export default function HomeScreen() {
       <View style={lg.screen}>
         <ScrollView contentContainerStyle={lg.scroll} showsVerticalScrollIndicator={false}>
           <View style={lg.hero}>
-            <View style={lg.logoRow}>
-              <View style={lg.logoMark}>
-                <Text style={lg.logoMarkText}>O’</Text>
-              </View>
-              <Text style={lg.logo}>O’KIT</Text>
+            <View style={lg.logoPlate}>
+              <Image accessibilityLabel="Logo O'kit" resizeMode="contain" source={require('../../assets/okit-logo.png')} style={lg.logoImage} />
             </View>
 
             <View style={lg.heroCenter}>
@@ -121,11 +119,8 @@ export default function HomeScreen() {
     <ScrollView contentContainerStyle={styles.page}>
       <View style={[styles.shell, isWide && styles.shellWide]}>
         <View style={[styles.hero, isWide && styles.heroWide]}>
-          <View style={styles.brandRow}>
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>O’</Text>
-            </View>
-            <Text style={styles.brand}>O’kit</Text>
+          <View style={styles.brandPlate}>
+            <Image accessibilityLabel="Logo O'kit" resizeMode="contain" source={require('../../assets/okit-logo.png')} style={styles.brandImage} />
           </View>
 
           <View style={styles.heroCopy}>
@@ -415,10 +410,8 @@ const lg = StyleSheet.create({
   screen: { flex: 1, backgroundColor: couleurs.fond },
   scroll: { flexGrow: 1, justifyContent: 'space-between', padding: 24, paddingTop: 52, gap: 24 },
   hero: { flex: 1, gap: 28 },
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logoMark: { width: 44, height: 44, borderRadius: 13, backgroundColor: couleurs.accent, alignItems: 'center', justifyContent: 'center' },
-  logoMarkText: { color: couleurs.accentTexte, fontSize: 20, fontWeight: '900' },
-  logo: { color: couleurs.encre, fontSize: 24, fontWeight: '900', letterSpacing: 1 },
+  logoPlate: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#C8102E', borderRadius: 16, justifyContent: 'center', minHeight: 94, paddingHorizontal: 12 },
+  logoImage: { height: 86, width: 120 },
   heroCenter: { gap: 14, marginTop: 20 },
   eyebrow: { color: couleurs.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
   title: { color: couleurs.encre, fontSize: 40, fontWeight: '900', letterSpacing: -1.2, lineHeight: 43 },
@@ -443,10 +436,8 @@ const styles = StyleSheet.create({
   shellWide: { flexDirection: 'row', minHeight: 640 },
   hero: { justifyContent: 'space-between', minHeight: 360, padding: 32, backgroundColor: couleurs.inputFond },
   heroWide: { flex: 1.08, padding: 56 },
-  brandRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
-  brandMark: { alignItems: 'center', backgroundColor: couleurs.accent, borderRadius: 12, height: 42, justifyContent: 'center', width: 42 },
-  brandMarkText: { color: couleurs.accentTexte, fontSize: 21, fontWeight: '900' },
-  brand: { color: couleurs.encre, fontSize: 25, fontWeight: '900', letterSpacing: 0.5 },
+  brandPlate: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#071B2E', borderRadius: 16, justifyContent: 'center', minHeight: 94, paddingHorizontal: 12 },
+  brandImage: { height: 86, width: 120 },
   heroCopy: { marginVertical: 40, maxWidth: 520 },
   eyebrow: { color: couleurs.accent, fontSize: 12, fontWeight: '900', letterSpacing: 2.2, marginBottom: 16 },
   heroTitle: { color: couleurs.encre, fontSize: 42, fontWeight: '900', letterSpacing: -1.4, lineHeight: 46, maxWidth: 470 },

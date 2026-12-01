@@ -5,6 +5,14 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const projectDirectory = join(dirname(fileURLToPath(import.meta.url)), '..');
+const deployedBaseUrl = 'https://dams5-07.students.polytech.lange.xyz';
+
+test('the mobile client uses the shared deployment without a local env file', async () => {
+  const authConfig = await readFile(join(projectDirectory, 'src/auth/config.ts'), 'utf8');
+
+  assert.match(authConfig, new RegExp(deployedBaseUrl.replaceAll('.', String.raw`\.`), 'u'));
+  assert.doesNotMatch(authConfig, /\?\?\s*['"]http:\/\/localhost:(?:8080|8090)/u);
+});
 
 test('the native OAuth callback resolves to an Expo Router route that returns home', async () => {
   const authConfig = await readFile(

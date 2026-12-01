@@ -9,7 +9,8 @@ vendeur `/api/v1/seller/commandes`). Exposé uniquement via l'API Gateway
 | Deployment | `ms-commande` | 1 réplica, non-root (uid 10001), FS en lecture seule |
 | Service | `ms-commande` | ClusterIP, port `8085` nommé `http` |
 | ConfigMap | `ms-commande-config` | URLs, issuer OIDC, base `okit_commande` |
-| Secret (hors Git) | `ms-commande-secrets` | `database-password`, `stock-client-secret` |
+| Secret (hors Git) | `ms-commande-secrets` | `database-password` |
+| Secret (hors Git) | `keycloak-secrets` | `ms-commande-client-secret`, source unique partagée avec Keycloak |
 | ServiceMonitor | `ms-commande` | `/actuator/prometheus` toutes les 30 s |
 
 Ressources : 100m / 256Mi demandés, 500m / 512Mi max.
@@ -47,18 +48,32 @@ Toutes les commandes s'exécutent dans le namespace `polytech-dams5-07`.
    Adapter `deploy/postgres-db` et l'utilisateur admin à l'instance réelle.
 
 2. **Client Keycloak** : le realm du cluster a peut-être été importé avant
-   l'ajout du client `ms-commande`. Dans la console d'administration, vérifier
-   que le client existe (sinon le créer comme dans
-   `infra/keycloak/import/okit-realm.json`), puis **régénérer son secret** : le
-   secret `ms-commande-dev-secret` de l'import est réservé au poste local.
+   l'ajout du client `ms-commande`. Le script
+   `infra/keycloak/reconcile-kubernetes-realm.sh` crée ou synchronise ce client
+   depuis `keycloak-secrets/ms-commande-client-secret`. Cette clé est la source
+   unique lue directement par Keycloak et `ms-commande`.
 
 3. **Secret Kubernetes** :
 
    ```bash
    kubectl create secret generic ms-commande-secrets \
-     --from-literal=database-password="$DB_PASSWORD" \
-     --from-literal=stock-client-secret="<secret régénéré du client ms-commande>"
+     --from-literal=database-password="$DB_PASSWORD"
    ```
+
+   Ne dupliquer le secret OAuth2 dans aucun autre Secret Kubernetes. Avant un
+   déploiement ou après une rotation contrôlée, vérifier la cohérence réelle du
+   client et son rôle sans afficher le secret ni le jeton :
+
+   ```bash
+   infra/kubernetes/scripts/verify-ms-commande-service-auth.sh
+   ```
+
+   Pour une rotation, mettre à jour uniquement la clé de `keycloak-secrets`,
+   redémarrer Keycloak afin qu'il relise son environnement, exécuter la
+   réconciliation puis le contrôle ci-dessus, et enfin redémarrer
+   `ms-commande`. Le script `deploy-user-stack.sh` compare la valeur chargée et
+   effectue automatiquement ce dernier rollout uniquement en cas d'écart. Ne
+   jamais redémarrer `ms-commande` avant que le grant soit validé.
 
 ## Construire et publier l'image
 

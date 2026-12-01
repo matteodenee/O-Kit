@@ -697,6 +697,7 @@ deploy:ms-commande:
       fi
     - chmod 600 ~/.kube/config
     - kubectl config set-context --current --namespace=polytech-dams5-07
+    - infra/kubernetes/scripts/verify-ms-commande-service-auth.sh
     # Le tag n'est injecté que dans le workspace du job, jamais commité
     - 'sed -i "s|newTag: replace-me|newTag: $CI_COMMIT_SHORT_SHA|" k8s/services/ms-commande/kustomization.yaml'
     - kubectl kustomize k8s/services/ms-commande/ > /tmp/ms-commande.yaml

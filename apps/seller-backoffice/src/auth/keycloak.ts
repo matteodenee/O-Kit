@@ -2,7 +2,8 @@ import Keycloak from 'keycloak-js';
 
 import { hasSellerBackofficeAccess } from './roles';
 
-const keycloakUrl = import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8090';
+const keycloakUrl =
+  import.meta.env.VITE_KEYCLOAK_URL ?? 'https://dams5-07.students.polytech.lange.xyz';
 const realm = import.meta.env.VITE_KEYCLOAK_REALM ?? 'okit';
 
 export const keycloak = new Keycloak({

@@ -26,7 +26,9 @@ import {
 } from './ui/icons';
 import './styles.css';
 
-const apiUrl = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+const apiUrl = (
+  import.meta.env.VITE_API_URL ?? 'https://dams5-07.students.polytech.lange.xyz'
+).replace(/\/$/, '');
 
 type Section = 'overview' | 'catalogue' | 'stock' | 'commandes' | 'paiements' | 'statistiques';
 type Theme = 'light' | 'dark';

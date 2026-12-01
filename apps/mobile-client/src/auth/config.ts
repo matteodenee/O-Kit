@@ -1,15 +1,17 @@
 import * as AuthSession from 'expo-auth-session';
 
+const deployedBaseUrl = 'https://dams5-07.students.polytech.lange.xyz';
+
 function withoutTrailingSlash(value: string) {
   return value.replace(/\/+$/, '');
 }
 
 export const keycloakBaseUrl = withoutTrailingSlash(
-  process.env.EXPO_PUBLIC_KEYCLOAK_URL ?? 'http://localhost:8090'
+  process.env.EXPO_PUBLIC_KEYCLOAK_URL ?? deployedBaseUrl
 );
 
 export const apiBaseUrl = withoutTrailingSlash(
-  process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080'
+  process.env.EXPO_PUBLIC_API_URL ?? deployedBaseUrl
 );
 
 export const keycloakIssuer = `${keycloakBaseUrl}/realms/okit`;

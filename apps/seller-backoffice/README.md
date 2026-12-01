@@ -22,13 +22,23 @@ Puis :
 
 ```bash
 cd apps/seller-backoffice
-cp .env.example .env.local
 npm ci
 npm run dev
 ```
 
-Le backoffice est accessible sur `http://localhost:5173`, utilise Keycloak sur
-`http://localhost:8090` et appelle l'API Gateway sur `http://localhost:8080`.
+Sans `.env.local`, le backoffice est accessible sur `http://localhost:5173`
+mais utilise le Keycloak et l'API Gateway du déploiement partagé sur
+`https://dams5-07.students.polytech.lange.xyz`.
+
+Pour travailler entièrement avec Docker Compose, créer explicitement
+`.env.local` :
+
+```text
+VITE_KEYCLOAK_URL=http://localhost:8090
+VITE_KEYCLOAK_REALM=okit
+VITE_API_URL=http://localhost:8080
+VITE_BASE_PATH=/
+```
 
 La gestion Catalogue permet la liste, le détail, la modification, le statut et
 la disponibilité globale. La création attend encore les endpoints de lecture

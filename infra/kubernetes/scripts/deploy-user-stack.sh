@@ -30,6 +30,27 @@ require_secret_key() {
   fi
 }
 
+reload_ms_commande_secret_if_needed() {
+  if ! kubectl -n "$NAMESPACE" get deployment ms-commande >/dev/null 2>&1; then
+    return
+  fi
+
+  encoded_secret=$(kubectl -n "$NAMESPACE" get secret keycloak-secrets \
+    -o 'go-template={{ index .data "ms-commande-client-secret" }}')
+  if printf '%s\n' "$encoded_secret" | \
+    kubectl -n "$NAMESPACE" exec -i deployment/ms-commande -- sh -c '
+      set -eu
+      IFS= read -r encoded_secret
+      expected_secret=$(printf "%s" "$encoded_secret" | base64 -d)
+      [ "${STOCK_CLIENT_SECRET:-}" = "$expected_secret" ]
+    ' >/dev/null 2>&1; then
+    return
+  fi
+
+  kubectl -n "$NAMESPACE" rollout restart deployment/ms-commande
+  kubectl -n "$NAMESPACE" rollout status deployment/ms-commande --timeout=5m
+}
+
 render_component() {
   source_path=$1
   image_name=$2
@@ -76,6 +97,8 @@ kubectl -n "$NAMESPACE" rollout status statefulset/keycloak-postgres --timeout=5
 kubectl -n "$NAMESPACE" rollout status deployment/keycloak --timeout=8m
 kubectl -n "$NAMESPACE" exec deployment/keycloak -- \
   /opt/keycloak/bin/reconcile-kubernetes-realm.sh
+NAMESPACE=$NAMESPACE "$SCRIPT_DIRECTORY/verify-ms-commande-service-auth.sh"
+reload_ms_commande_secret_if_needed
 
 NAMESPACE=$NAMESPACE "$SCRIPT_DIRECTORY/provision-user-database.sh"
 

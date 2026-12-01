@@ -88,7 +88,11 @@ La réconciliation Keycloak utilise le script embarqué dans l'image. Elle met �
 jour le realm existant sans supprimer les comptes, crée ou synchronise les
 rôles `BUYER`, `SELLER` et `SVC_COMMANDE`, ainsi que les clients
 `okit-mobile`, `okit-seller-web` et `ms-commande`. Le secret confidentiel du
-client machine provient exclusivement de `keycloak-secrets`.
+client machine provient exclusivement de `keycloak-secrets`. Après cette
+réconciliation, le script de déploiement valide un vrai grant
+`client_credentials` et le rôle `SVC_COMMANDE` avant de poursuivre. Si
+`ms-commande` est déjà déployé, il n'est redémarré que lorsque son secret chargé
+en mémoire diffère de la source Kubernetes après une rotation.
 
 ## Ordre de déploiement prévu
 

@@ -48,7 +48,7 @@ spec:
             - configMapRef:
                 name: ms-commande-config
           env:
-            # Secret créé directement dans le cluster, jamais versionné
+            # Secrets créés directement dans le cluster, jamais versionnés
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -57,8 +57,9 @@ spec:
             - name: STOCK_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: ms-commande-secrets
-                  key: stock-client-secret
+                  # Source unique également utilisée par la réconciliation Keycloak.
+                  name: keycloak-secrets
+                  key: ms-commande-client-secret
             - name: RABBITMQ_PASSWORD
               valueFrom:
                 secretKeyRef:

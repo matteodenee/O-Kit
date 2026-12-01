@@ -4,20 +4,25 @@ Application Expo SDK 57 compatible Android, iOS et aperçu web. Keycloak gère
 l'inscription et la connexion avec Authorization Code et PKCE ; `user-service`
 conserve ensuite le profil métier, ses adresses de livraison et sa wishlist.
 
-## Configuration locale
+## Configuration du déploiement partagé
 
-Les valeurs par défaut correspondent à Docker Compose :
+Sans fichier `.env`, le client utilise directement le déploiement partagé :
 
 ```text
-Keycloak    http://localhost:8090
-Expo Web   http://localhost:19006
-API Gateway http://localhost:8080
+Keycloak     https://dams5-07.students.polytech.lange.xyz
+API Gateway https://dams5-07.students.polytech.lange.xyz
 ```
 
-Pour surcharger les URL sans ajouter de secret :
+Le fichier `.env.example` contient les mêmes valeurs. Après un clonage ou un
+`git pull`, aucune configuration locale n'est requise pour se connecter au
+déploiement.
 
-```bash
-cp .env.example .env.local
+Pour utiliser Docker Compose localement hors du mode USB, créer explicitement
+`.env.local` avec :
+
+```text
+EXPO_PUBLIC_KEYCLOAK_URL=http://localhost:8090
+EXPO_PUBLIC_API_URL=http://localhost:8080
 ```
 
 Les variables `EXPO_PUBLIC_*` sont intégrées au bundle et ne doivent jamais
@@ -29,9 +34,10 @@ Le flux OIDC natif doit être testé avec le development build O'kit, et non ave
 Expo Go. Expo Go ne peut pas garantir le callback stable `okit://auth` déclaré
 dans Keycloak.
 
-Le mode recommandé conserve les URL `localhost` du fichier `.env.local` et les
-transporte vers le PC avec `adb reverse`. Il évite d'exposer Keycloak et la
-gateway sur le Wi-Fi et maintient le même issuer OIDC côté mobile et backend :
+Le mode recommandé sélectionne explicitement les URL `localhost` dans la
+commande `start:android:usb` et les transporte vers le PC avec `adb reverse`.
+Il évite d'exposer Keycloak et la gateway sur le Wi-Fi et maintient le même
+issuer OIDC côté mobile et backend :
 
 ```text
 EXPO_PUBLIC_KEYCLOAK_URL=http://localhost:8090

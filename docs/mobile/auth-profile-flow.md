@@ -114,18 +114,22 @@ EXPO_PUBLIC_KEYCLOAK_URL
 EXPO_PUBLIC_API_URL
 ```
 
-Valeurs locales par défaut :
+Valeurs par défaut du déploiement partagé :
 
 ```text
-http://localhost:8090
-http://localhost:8080
+https://dams5-07.students.polytech.lange.xyz
+https://dams5-07.students.polytech.lange.xyz
 ```
 
-Sur Android physique, ces adresses restent volontairement identiques. Le mode
-de développement supporté utilise le build `com.okit.mobile` et `adb reverse`
-pour transporter les ports `8090`, `8080` et `19006` sur le câble USB. Ainsi,
-le navigateur Android, l'application et les resource servers utilisent tous
-l'issuer `http://localhost:8090/realms/okit`.
+Après un clonage ou un `git pull`, aucun `.env` local n'est requis pour utiliser
+le déploiement. Le Keycloak local sur le port `8090` n'est sélectionné que par
+une surcharge explicite ou par la commande `npm run start:android:usb`.
+
+Sur Android physique en mode USB local, la commande de développement utilise
+le build `com.okit.mobile` et `adb reverse` pour transporter les ports `8090`,
+`8080` et `19006` sur le câble USB. Ainsi, le navigateur Android, l'application
+et les resource servers utilisent tous l'issuer
+`http://localhost:8090/realms/okit`.
 
 Expo Go n'est pas utilisé pour l'authentification OIDC, car il ne permet pas de
 garantir le schéma de callback `okit://auth`. Un accès direct par l'adresse

@@ -47,6 +47,11 @@ Le Secret `keycloak-secrets` doit fournir :
 - `bootstrap-admin-password` ;
 - `ms-commande-client-secret`.
 
+La clé `ms-commande-client-secret` est la source unique du client confidentiel
+`ms-commande` : le script de réconciliation l'enregistre dans le realm et le
+Deployment `ms-commande` la consomme directement. Elle ne doit pas être copiée
+dans `ms-commande-secrets`.
+
 Aucune valeur réelle n'est conservée dans Git. Le compte bootstrap sert
 uniquement à la première administration ; son mot de passe doit être fort et
 conservé dans le gestionnaire de secrets retenu par l'équipe.
@@ -71,6 +76,15 @@ du PVC historique `pgdata-pvc`, qui ne doit pas être modifié ou supprimé.
 
 La suppression du PVC Keycloak détruit les comptes et les sessions. Elle ne
 doit jamais être utilisée comme mécanisme normal de mise à jour.
+
+Après la réconciliation, le déploiement exécute
+`infra/kubernetes/scripts/verify-ms-commande-service-auth.sh`. Ce contrôle
+utilise la clé Kubernetes pour effectuer un vrai grant `client_credentials` et
+vérifie la présence du rôle `SVC_COMMANDE`, sans afficher le secret ni le JWT.
+Le déploiement autonome de `ms-commande` exécute le même contrôle avant son
+rollout. Le déploiement Keycloak compare ensuite, sans afficher la valeur, le
+secret chargé dans le pod `ms-commande` avec cette source. Il redémarre
+`ms-commande` uniquement si la valeur en mémoire est devenue obsolète.
 
 ## Ressources
 
